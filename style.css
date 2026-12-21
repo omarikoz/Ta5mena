@@ -57,6 +57,19 @@ body {
   flex-direction: column;
 }
 
+.server-unavailable-banner {
+  width: min(100% - 24px, var(--max-w));
+  margin: 8px auto 0;
+  padding: 8px 10px;
+  border: 1px solid var(--danger);
+  border-left-width: 4px;
+  border-radius: var(--radius);
+  background: var(--danger-bg);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 700;
+}
+
 /* ============================================================================
    TYPOGRAPHY & ACCENTS
    ============================================================================ */
@@ -2634,7 +2647,7 @@ header.app-header {
   flex: 1;
   height: 40px;
   padding: 0 12px;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
   background: var(--bg-input);
   border: 1px solid var(--border-subtle);
@@ -2874,6 +2887,12 @@ header.app-header {
    MOBILE HEADER, CALLOUTS 2X2 GRID & SCREEN OVERFLOW LOCK (<= 640PX)
    ============================================================================ */
 @media (max-width: 640px) {
+  #input-turn-guess,
+  .slot-input-wrapper input,
+  .local-name-input {
+    font-size: 16px !important;
+  }
+
   /* Prevent horizontal blowout across root and child elements */
   #app-container,
   .app-container,
@@ -3182,7 +3201,7 @@ header.app-header {
 
   .slot-input-wrapper input {
     height: 38px !important;
-    font-size: 13px !important;
+    font-size: 16px !important;
     padding: 0 8px !important;
     min-width: 0 !important;
     box-sizing: border-box !important;

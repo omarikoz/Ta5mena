@@ -1658,6 +1658,20 @@ SUGGESTIONS.footballers = SUGGESTIONS.football;
 SUGGESTIONS.food = SUGGESTIONS.foods;
 SUGGESTIONS.football_clubs = SUGGESTIONS.clubs;
 
+for (const category of Object.keys(SUGGESTIONS)) {
+  const seen = new Set();
+  const uniqueItems = SUGGESTIONS[category].filter((item) => {
+    const name = typeof item === "string" ? item : item.name;
+    const normalizedName = normalizeText(name);
+    const normalizedAlias = typeof item === "object" && item.ar ? normalizeText(item.ar) : "";
+    if (!normalizedName || seen.has(normalizedName) || (normalizedAlias && seen.has(normalizedAlias))) return false;
+    seen.add(normalizedName);
+    if (normalizedAlias) seen.add(normalizedAlias);
+    return true;
+  });
+  SUGGESTIONS[category].splice(0, SUGGESTIONS[category].length, ...uniqueItems);
+}
+
 // ============================================================================
 // NORMALIZATION & STRING UTILITIES
 // ============================================================================
@@ -1681,7 +1695,7 @@ export function normalizeText(str) {
   clean = clean.replace(/[\u064B-\u065F]/g, ""); // Arabic Tashkeel/harakat
 
   // Remove prefixes: "the ", "al-", "el-", "al ", "el ", "al_", "el_"
-  clean = clean.replace(/^(the|al-|el-|al\s+|el\s+|al_|el_)/i, "");
+  clean = clean.replace(/^(?:the\b|al-|el-|al\s+|el\s+|al_|el_)/i, "");
   // Arabic "ال" prefix
   if (clean.startsWith("ال") && clean.length > 3) {
     clean = clean.substring(2);

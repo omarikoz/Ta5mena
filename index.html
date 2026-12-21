@@ -1,12 +1,22 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Ta5mena | Real-Time Top 10 Party Game</title>
-  <meta name="description" content="Ta5mena - Real-time online multiplayer party game. Guess your friends' Top 10 lists ranked from 1 to 10.">
-  <link rel="stylesheet" href="style.css?v=20261109b">
+  <meta name="description"
+    content="Ta5mena - Real-time online multiplayer party game. Guess your friends' Top 10 lists ranked from 1 to 10.">
+  <meta name="theme-color" content="#111111">
+  <link rel="canonical" href="https://omarikoz.github.io/Ta5mena/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Ta5mena | Real-Time Top 10 Party Game">
+  <meta property="og:description" content="Guess your friends' Top 10 lists in a real-time party game.">
+  <meta property="og:url" content="https://omarikoz.github.io/Ta5mena/">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='8' fill='%23ff4d00'/%3E%3Ctext x='32' y='44' font-family='Arial,sans-serif' font-size='36' font-weight='700' text-anchor='middle' fill='white'%3E10%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
 </head>
+
 <body>
   <div id="app-container">
 
@@ -20,19 +30,23 @@
         </div>
       </div>
       <div class="header-meta">
-        <button id="btn-sound-toggle" type="button" class="btn btn-sm btn-sound-toggle" title="Toggle Sound" aria-label="Toggle Sound">
-          <svg class="icon icon-sound-on" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <button id="btn-sound-toggle" type="button" class="btn btn-sm btn-sound-toggle" title="Toggle Sound"
+          aria-label="Toggle Sound">
+          <svg class="icon icon-sound-on" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
             <path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path>
           </svg>
-          <svg class="icon icon-sound-off hidden" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg class="icon icon-sound-off hidden" viewBox="0 0 24 24" width="14" height="14" fill="none"
+            stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
             <line x1="23" y1="9" x2="17" y2="15"></line>
             <line x1="17" y1="9" x2="23" y2="15"></line>
           </svg>
         </button>
         <button id="btn-header-hints" type="button" class="btn btn-sm btn-hints hidden" title="Hints Hub">
-          <svg class="icon icon-bulb" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg class="icon icon-bulb" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M9 18h6"></path>
             <path d="M10 22h4"></path>
             <path d="M12 2a7 7 0 0 0-7 7c0 2.5 1.5 4.5 3 6h8c1.5-1.5 3-3.5 3-6a7 7 0 0 0-7-7z"></path>
@@ -54,14 +68,18 @@
       </div>
     </header>
 
+    <div id="server-unavailable-banner" class="server-unavailable-banner hidden" role="status" aria-live="polite"></div>
+
     <!-- FLOATING LIVE EVENT TOAST NOTIFICATION (10s AUTO-DISMISS) -->
     <div id="floating-notification-toast" class="floating-toast-card hidden" role="alert" aria-live="polite">
       <div class="floating-toast-content">
         <div id="floating-toast-icon" class="floating-toast-icon"></div>
         <div id="floating-toast-text" class="floating-toast-text">System notice</div>
       </div>
-      <button id="btn-floating-toast-close" type="button" class="floating-toast-close" title="Dismiss" aria-label="Dismiss">
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="display:block;">
+      <button id="btn-floating-toast-close" type="button" class="floating-toast-close" title="Dismiss"
+        aria-label="Dismiss">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#FFFFFF" stroke-width="2.5"
+          stroke-linecap="round" stroke-linejoin="round" style="display:block;">
           <line x1="18" y1="6" x2="6" y2="18"></line>
           <line x1="6" y1="6" x2="18" y2="18"></line>
         </svg>
@@ -76,11 +94,20 @@
       <!-- MODE SELECTOR TABS -->
       <div class="mode-selector-tabs mb-12">
         <button id="tab-mode-online" type="button" class="mode-tab-btn active">
-          <svg class="icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+          <svg class="icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+            stroke-width="2">
+            <circle cx="12" cy="12" r="10" />
+            <path d="M2 12h20" />
+            <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
+          </svg>
           <span>ONLINE MULTIPLAYER</span>
         </button>
         <button id="tab-mode-local" type="button" class="mode-tab-btn">
-          <svg class="icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+          <svg class="icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+            stroke-width="2">
+            <rect x="5" y="2" width="14" height="20" rx="2" ry="2" />
+            <line x1="12" y1="18" x2="12.01" y2="18" />
+          </svg>
           <span>1-DEVICE (PASS & PLAY)</span>
         </button>
       </div>
@@ -91,7 +118,8 @@
         <div id="reconnect-box" class="reconnect-card hidden">
           <div>
             <div class="text-secondary" style="font-size: 12px; font-weight: 700;">ACTIVE SESSION FOUND</div>
-            <div style="font-size: 14px; font-weight: 600;">Rejoin Room <strong id="reconnect-room-label" class="text-accent">----</strong> as <strong id="reconnect-name-label">----</strong></div>
+            <div style="font-size: 14px; font-weight: 600;">Rejoin Room <strong id="reconnect-room-label"
+                class="text-accent">----</strong> as <strong id="reconnect-name-label">----</strong></div>
           </div>
           <div style="display: flex; gap: 6px;">
             <button id="btn-reconnect" class="btn btn-primary btn-sm">Rejoin</button>
@@ -101,17 +129,22 @@
 
         <div class="card home-card">
           <div>
-            <label for="input-player-name" style="display: block; font-weight: 700; margin-bottom: 6px; font-size: 13px;">YOUR NAME</label>
-            <input type="text" id="input-player-name" placeholder="Enter your display name" maxlength="20" autocomplete="off">
+            <label for="input-player-name"
+              style="display: block; font-weight: 700; margin-bottom: 6px; font-size: 13px;">YOUR NAME</label>
+            <input type="text" id="input-player-name" placeholder="Enter your display name" maxlength="20"
+              autocomplete="off">
           </div>
 
           <div class="home-grid">
             <!-- Create Room Panel -->
             <div class="panel-box">
               <h3>HOST NEW MATCH</h3>
-              <p class="text-secondary" style="font-size: 13px;">Create a private room, pick a category, and invite at least 1 friend.</p>
+              <p class="text-secondary" style="font-size: 13px;">Create a private room, pick a category, and invite at
+                least 1 friend.</p>
               <button id="btn-create-room" class="btn btn-primary btn-block">
-                <svg class="icon" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+                <svg class="icon" viewBox="0 0 24 24">
+                  <path d="M12 5v14M5 12h14" />
+                </svg>
                 Create Room
               </button>
             </div>
@@ -121,7 +154,10 @@
               <h3>JOIN EXISTING ROOM</h3>
               <p class="text-secondary" style="font-size: 13px;">Enter the 4-letter room code shared by your host.</p>
               <div style="display: flex; gap: 8px;">
-                <input type="text" id="input-room-code" placeholder="CODE" maxlength="4" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" inputmode="text" pattern="[A-Za-z]{4}" style="text-transform: uppercase; font-family: var(--font-mono); font-weight: 800; letter-spacing: 0.1em; text-align: center;">
+                <input type="text" id="input-room-code" placeholder="CODE" maxlength="4" autocomplete="off"
+                  autocorrect="off" autocapitalize="characters" spellcheck="false" inputmode="text"
+                  pattern="[A-Za-z]{4}"
+                  style="text-transform: uppercase; font-family: var(--font-mono); font-weight: 800; letter-spacing: 0.1em; text-align: center;">
                 <button id="btn-join-room" class="btn btn-block" style="flex: 1;">Join Room</button>
               </div>
             </div>
@@ -135,7 +171,8 @@
         <div id="local-reconnect-box" class="reconnect-card hidden mb-12">
           <div>
             <div class="text-secondary" style="font-size: 12px; font-weight: 700;">SAVED LOCAL MATCH</div>
-            <div style="font-size: 14px; font-weight: 600;">Resume 1-Device Match (<strong id="local-reconnect-info" class="text-accent">2 Players</strong>)</div>
+            <div style="font-size: 14px; font-weight: 600;">Resume 1-Device Match (<strong id="local-reconnect-info"
+                class="text-accent">2 Players</strong>)</div>
           </div>
           <div style="display: flex; gap: 6px;">
             <button id="btn-local-resume" class="btn btn-primary btn-sm">Resume</button>
@@ -159,12 +196,14 @@
               <span class="badge">MIN 2 - MAX 10</span>
             </div>
             <div class="local-count-control-row mt-8">
-              <button id="btn-local-count-minus" type="button" class="btn btn-count-step" aria-label="Decrease players" disabled>-</button>
+              <button id="btn-local-count-minus" type="button" class="btn btn-count-step" aria-label="Decrease players"
+                disabled>-</button>
               <div class="local-count-display-box">
                 <span id="local-player-count-display">2</span>
                 <span class="local-count-unit">PLAYERS</span>
               </div>
-              <button id="btn-local-count-plus" type="button" class="btn btn-count-step" aria-label="Increase players">+</button>
+              <button id="btn-local-count-plus" type="button" class="btn btn-count-step"
+                aria-label="Increase players">+</button>
             </div>
           </div>
 
@@ -223,10 +262,12 @@
 
             <!-- Custom Category Input for Local Mode -->
             <div id="local-custom-category-box" class="custom-category-container hidden mt-8">
-              <label for="input-local-custom-category-title" style="font-size: 12px; font-weight: 700; color: var(--text-secondary); display: block; margin-bottom: 6px;">
+              <label for="input-local-custom-category-title"
+                style="font-size: 12px; font-weight: 700; color: var(--text-secondary); display: block; margin-bottom: 6px;">
                 ENTER CUSTOM TOPIC TITLE
               </label>
-              <input type="text" id="input-local-custom-category-title" placeholder="e.g. Video Games, Anime, Restaurants..." maxlength="30" autocomplete="off">
+              <input type="text" id="input-local-custom-category-title"
+                placeholder="e.g. Video Games, Anime, Restaurants..." maxlength="30" autocomplete="off">
             </div>
 
             <!-- Turn Timer Picker for Local Mode -->
@@ -246,10 +287,13 @@
             </div>
           </div>
 
-          <div id="local-setup-error-banner" class="entry-notice mb-12 hidden" style="border-left-color: var(--danger); color: var(--danger);"></div>
+          <div id="local-setup-error-banner" class="entry-notice mb-12 hidden"
+            style="border-left-color: var(--danger); color: var(--danger);"></div>
 
           <button id="btn-start-local-match" type="button" class="btn btn-primary btn-block btn-lg">
-            <svg class="icon" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+            <svg class="icon" viewBox="0 0 24 24">
+              <polygon points="5 3 19 12 5 21 5 3" />
+            </svg>
             START PASS & PLAY
           </button>
         </div>
@@ -263,19 +307,29 @@
       <div class="card lobby-header">
         <div class="room-share-bar">
           <div>
-            <div class="text-secondary" style="font-size: 11px; font-weight: 700; font-family: var(--font-mono); display: flex; align-items: center; gap: 4px;">
+            <div class="text-secondary"
+              style="font-size: 11px; font-weight: 700; font-family: var(--font-mono); display: flex; align-items: center; gap: 4px;">
               <span>ROOM CODE</span>
-              <span class="badge" style="font-size: 9px; padding: 1px 4px; border-color: var(--border-strong);">TAP TO COPY</span>
+              <span class="badge" style="font-size: 9px; padding: 1px 4px; border-color: var(--border-strong);">TAP TO
+                COPY</span>
             </div>
-            <div id="lobby-room-code" class="room-share-code" title="Tap to copy code" role="button" tabindex="0">----</div>
+            <div id="lobby-room-code" class="room-share-code" title="Tap to copy code" role="button" tabindex="0">----
+            </div>
           </div>
           <div style="display: flex; gap: 6px;">
             <button id="btn-copy-code" class="btn btn-sm" title="Copy 4-letter room code">
-              <svg class="icon" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+              <svg class="icon" viewBox="0 0 24 24">
+                <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+                <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+              </svg>
               Copy Code
             </button>
             <button id="btn-share-link" class="btn btn-sm" title="Copy full invite link">
-              <svg class="icon" viewBox="0 0 24 24"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" x2="12" y1="2" y2="15"/></svg>
+              <svg class="icon" viewBox="0 0 24 24">
+                <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
+                <polyline points="16 6 12 2 8 6" />
+                <line x1="12" x2="12" y1="2" y2="15" />
+              </svg>
               Share Invite
             </button>
           </div>
@@ -330,16 +384,19 @@
           <!-- Custom Category Input (Host editable, Guest view) -->
           <div id="custom-category-box" class="custom-category-container hidden mt-8">
             <div class="flex-between">
-              <label for="input-custom-category-title" style="font-size: 12px; font-weight: 700; color: var(--text-secondary);">
+              <label for="input-custom-category-title"
+                style="font-size: 12px; font-weight: 700; color: var(--text-secondary);">
                 ENTER CUSTOM TOPIC TITLE
               </label>
               <span id="custom-category-status" class="badge">REQUIRED</span>
             </div>
             <div style="display: flex; gap: 6px; margin-top: 6px;">
-              <input type="text" id="input-custom-category-title" placeholder="e.g. Video Games, Restaurants, Songs..." maxlength="30" autocomplete="off" style="flex: 1;">
+              <input type="text" id="input-custom-category-title" placeholder="e.g. Video Games, Restaurants, Songs..."
+                maxlength="30" autocomplete="off" style="flex: 1;">
               <button id="btn-save-custom-category" type="button" class="btn btn-primary btn-sm">Set Topic</button>
             </div>
-            <div id="custom-category-display-note" class="text-secondary hidden" style="font-size: 11px; margin-top: 4px;"></div>
+            <div id="custom-category-display-note" class="text-secondary hidden"
+              style="font-size: 11px; margin-top: 4px;"></div>
           </div>
 
           <!-- Turn Timer Picker for Online Lobby -->
@@ -390,7 +447,8 @@
       <div class="card">
         <div class="flex-between">
           <div>
-            <div class="text-secondary" style="font-size: 11px; font-weight: 700; font-family: var(--font-mono);">SECRET LIST BUILDER</div>
+            <div class="text-secondary" style="font-size: 11px; font-weight: 700; font-family: var(--font-mono);">SECRET
+              LIST BUILDER</div>
             <h2 id="entry-category-title" style="font-size: 17px; margin-top: 2px;">Singers</h2>
           </div>
           <span class="badge badge-accent">RANK = POINTS</span>
@@ -405,8 +463,10 @@
         <!-- LIST BUILDER TOOLBAR (Randomize All & Fill Empty) -->
         <div id="entry-builder-toolbar" class="entry-builder-toolbar mt-8">
           <div class="entry-toolbar-buttons">
-            <button id="btn-randomize-all-slots" type="button" class="btn btn-sm btn-randomize-all" title="Randomly fill all 10 slots from category database">
-              <svg viewBox="0 0 24 24" class="icon-dice" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <button id="btn-randomize-all-slots" type="button" class="btn btn-sm btn-randomize-all"
+              title="Randomly fill all 10 slots from category database">
+              <svg viewBox="0 0 24 24" class="icon-dice" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round">
                 <rect x="2" y="2" width="20" height="20" rx="4" ry="4"></rect>
                 <circle cx="7" cy="7" r="1.5" fill="currentColor"></circle>
                 <circle cx="17" cy="7" r="1.5" fill="currentColor"></circle>
@@ -416,8 +476,10 @@
               </svg>
               <span>RANDOMIZE ALL 10</span>
             </button>
-            <button id="btn-fill-empty-slots" type="button" class="btn btn-sm btn-fill-empty hidden" title="Fill empty slots with random items">
-              <svg viewBox="0 0 24 24" class="icon-dice" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <button id="btn-fill-empty-slots" type="button" class="btn btn-sm btn-fill-empty hidden"
+              title="Fill empty slots with random items">
+              <svg viewBox="0 0 24 24" class="icon-dice" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round">
                 <rect x="2" y="2" width="20" height="20" rx="4" ry="4"></rect>
                 <circle cx="7" cy="7" r="1.5" fill="currentColor"></circle>
                 <circle cx="17" cy="7" r="1.5" fill="currentColor"></circle>
@@ -431,9 +493,12 @@
         </div>
 
         <!-- RESTORE LAST CATEGORY LIST BANNER -->
-        <div id="restore-banner" class="flex-between mt-8 hidden" style="background-color: var(--bg-input); padding: 8px 12px; border: 1px dashed var(--accent); border-radius: var(--radius); flex-wrap: wrap; gap: 6px;">
-          <span style="font-size: 12px; color: var(--text-secondary);">Saved backup found (<strong id="restore-category-label">SAVED</strong>)</span>
-          <button id="btn-restore-last-list" type="button" class="btn btn-sm btn-primary" style="height: 28px; padding: 0 10px; font-size: 11px; font-family: var(--font-mono); font-weight: 700;">
+        <div id="restore-banner" class="flex-between mt-8 hidden"
+          style="background-color: var(--bg-input); padding: 8px 12px; border: 1px dashed var(--accent); border-radius: var(--radius); flex-wrap: wrap; gap: 6px;">
+          <span style="font-size: 12px; color: var(--text-secondary);">Saved backup found (<strong
+              id="restore-category-label">SAVED</strong>)</span>
+          <button id="btn-restore-last-list" type="button" class="btn btn-sm btn-primary"
+            style="height: 28px; padding: 0 10px; font-size: 11px; font-family: var(--font-mono); font-weight: 700;">
             RESTORE LAST LIST
           </button>
         </div>
@@ -442,12 +507,16 @@
           <!-- Slots 1 to 10 rendered here -->
         </div>
 
-        <div id="entry-error-banner" class="entry-notice mt-12 hidden" style="border-left-color: var(--danger); color: var(--danger);">
+        <div id="entry-error-banner" class="entry-notice mt-12 hidden"
+          style="border-left-color: var(--danger); color: var(--danger);">
           Please fill all 10 slots without duplicate entries.
         </div>
 
         <button id="btn-submit-list" class="btn btn-primary btn-block mt-12">
-          <svg class="icon" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          <svg class="icon" viewBox="0 0 24 24">
+            <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+            <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+          </svg>
           Lock In My Top 10
         </button>
       </div>
@@ -458,7 +527,8 @@
           <span style="font-weight: 700; font-size: 14px;">ROSTER STATUS</span>
           <span id="entry-locked-count" class="badge badge-success">0 / 0 LOCKED</span>
         </div>
-        <p class="text-secondary" style="font-size: 13px;">Your list is locked. Waiting for remaining players to complete their Top 10 lists...</p>
+        <p class="text-secondary" style="font-size: 13px;">Your list is locked. Waiting for remaining players to
+          complete their Top 10 lists...</p>
         <div id="entry-status-roster" class="lock-status-list">
           <!-- Populated dynamically -->
         </div>
@@ -483,7 +553,8 @@
             <span class="text-secondary unified-bar-subtitle">TAP A PLAYER TO TARGET / VIEW LIST</span>
           </div>
           <div style="display: flex; align-items: center; gap: 6px;">
-            <button id="btn-top-host-skip-turn" type="button" class="btn btn-sm btn-danger-outline hidden">SKIP TURN</button>
+            <button id="btn-top-host-skip-turn" type="button" class="btn btn-sm btn-danger-outline hidden">SKIP
+              TURN</button>
           </div>
         </div>
         <div id="turn-order-container" class="turn-order-bar unified-player-bar">
@@ -533,7 +604,10 @@
             </div>
             <div class="turn-status-right">
               <div id="turn-timer-badge" class="turn-timer-badge hidden">
-                <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5">
+                  <circle cx="12" cy="12" r="10" />
+                  <polyline points="12 6 12 12 16 14" />
+                </svg>
                 <span id="turn-timer-countdown">00:00</span>
               </div>
               <button id="btn-active-skip-turn" type="button" class="btn btn-sm btn-danger-outline hidden">SKIP</button>
@@ -569,12 +643,17 @@
       <!-- PASSIVE TURN BANNER (When it's someone else's turn) -->
       <div id="passive-turn-banner" class="passive-turn-banner">
         <div>
-          <div class="text-secondary" style="font-size: 11px; font-weight: 700; font-family: var(--font-mono);">CURRENT TURN</div>
-          <div class="passive-turn-text">Waiting for <strong id="passive-active-player-name">Player</strong> to guess...</div>
+          <div class="text-secondary" style="font-size: 11px; font-weight: 700; font-family: var(--font-mono);">CURRENT
+            TURN</div>
+          <div class="passive-turn-text">Waiting for <strong id="passive-active-player-name">Player</strong> to guess...
+          </div>
         </div>
         <div style="display: flex; align-items: center; gap: 8px;">
           <div id="passive-timer-badge" class="turn-timer-badge hidden">
-            <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5">
+              <circle cx="12" cy="12" r="10" />
+              <polyline points="12 6 12 12 16 14" />
+            </svg>
             <span id="passive-timer-countdown">00:00</span>
           </div>
           <button id="btn-host-skip-turn" type="button" class="btn btn-sm btn-danger-outline hidden">SKIP TURN</button>
@@ -595,12 +674,14 @@
         </div>
 
         <!-- Target Player Info Banner -->
-        <div id="selected-board-header" class="flex-between" style="padding-bottom: 8px; border-bottom: 1px solid var(--border-subtle);">
+        <div id="selected-board-header" class="flex-between"
+          style="padding-bottom: 8px; border-bottom: 1px solid var(--border-subtle);">
           <div>
             <span id="selected-board-player-name" style="font-weight: 700; font-size: 15px;">Player Name</span>
             <span id="selected-board-status-badge" class="badge" style="margin-left: 6px;">7 / 10 HIDDEN</span>
           </div>
-          <span id="selected-board-score-tag" class="text-secondary" style="font-size: 12px; font-family: var(--font-mono);">SCORE: 0 PTS</span>
+          <span id="selected-board-score-tag" class="text-secondary"
+            style="font-size: 12px; font-family: var(--font-mono);">SCORE: 0 PTS</span>
         </div>
         <div id="board-missed-guesses-box" class="missed-guesses-box hidden mt-8">
           <div class="missed-guesses-title">PREVIOUS WRONG GUESSES ON THIS PLAYER:</div>
@@ -627,7 +708,9 @@
       <!-- TACTICAL CALLOUT BAR (Emoji-Free Kinetic Stamps) -->
       <div id="game-callout-bar" class="card callout-bar-card">
         <div class="flex-between" style="margin-bottom: 8px;">
-          <span style="font-weight: 700; font-size: 11px; font-family: var(--font-mono); color: var(--text-secondary);">TACTICAL CALLOUTS</span>
+          <span
+            style="font-weight: 700; font-size: 11px; font-family: var(--font-mono); color: var(--text-secondary);">TACTICAL
+            CALLOUTS</span>
           <span id="callout-cooldown-badge" class="badge" style="font-size: 10px; display: none;">COOLDOWN</span>
         </div>
         <div class="callout-buttons-grid">
@@ -648,7 +731,8 @@
     <div id="modal-confirmation" class="modal-backdrop hidden">
       <div class="confirm-modal-box">
         <div class="flex-between">
-          <span style="font-size: 13px; font-weight: 800; font-family: var(--font-mono); color: var(--accent);">TARGET CONFIRMATION NEEDED</span>
+          <span style="font-size: 13px; font-weight: 800; font-family: var(--font-mono); color: var(--accent);">TARGET
+            CONFIRMATION NEEDED</span>
           <span class="badge badge-accent">LAYER 3 VERIFICATION</span>
         </div>
 
@@ -659,7 +743,8 @@
         <div id="confirm-guess-text" class="confirm-guess-highlight">"Guessed Name"</div>
 
         <p class="text-secondary" style="font-size: 13px;">
-          Does this match any of your remaining unrevealed items below? If yes, tap the slot to award points. If no, click "Not on my list".
+          Does this match any of your remaining unrevealed items below? If yes, tap the slot to award points. If no,
+          click "Not on my list".
         </p>
 
         <!-- Clickable list of target player's unguessed slots -->
@@ -668,7 +753,10 @@
         </div>
 
         <button id="btn-confirm-wrong" class="btn btn-danger btn-block">
-          <svg class="icon" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          <svg class="icon" viewBox="0 0 24 24">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
           Not on my list (Wrong Guess)
         </button>
       </div>
@@ -694,7 +782,8 @@
         <span class="badge badge-accent">MATCH FINISHED</span>
         <h2 style="font-size: 20px;">FINAL RESULTS</h2>
         <div id="podium-winner-name" class="winner-highlight">Player Name</div>
-        <p class="text-secondary" style="font-size: 13px;">Ranked by points with total correct guesses as tiebreaker.</p>
+        <p class="text-secondary" style="font-size: 13px;">Ranked by points with total correct guesses as tiebreaker.
+        </p>
       </div>
 
       <!-- Post-Game Award Titles -->
@@ -736,7 +825,8 @@
           <button id="btn-return-home" class="btn btn-block">Exit to Home</button>
           <button id="btn-play-again" class="btn btn-primary btn-block">Play Again in Same Room</button>
         </div>
-        <p id="play-again-note" class="text-secondary mt-8" style="font-size: 12px; text-align: center;">Only the Room Host can trigger Play Again.</p>
+        <p id="play-again-note" class="text-secondary mt-8" style="font-size: 12px; text-align: center;">Only the Room
+          Host can trigger Play Again.</p>
       </div>
     </section>
 
@@ -757,7 +847,8 @@
           Review your 10 rankings. Slots guessed by opponents are marked in green.
         </div>
 
-        <div id="my-list-drawer-slots" style="display: flex; flex-direction: column; gap: 6px; max-height: 60vh; overflow-y: auto; padding-right: 2px;">
+        <div id="my-list-drawer-slots"
+          style="display: flex; flex-direction: column; gap: 6px; max-height: 60vh; overflow-y: auto; padding-right: 2px;">
           <!-- Slots rendered dynamically -->
         </div>
 
@@ -787,7 +878,8 @@
 
         <!-- Host only action panel -->
         <div id="pause-host-actions" class="pause-host-panel hidden">
-          <div style="font-size: 11px; font-weight: 700; font-family: var(--font-mono); color: var(--text-secondary); margin-bottom: 8px;">
+          <div
+            style="font-size: 11px; font-weight: 700; font-family: var(--font-mono); color: var(--text-secondary); margin-bottom: 8px;">
             HOST CONTROLS
           </div>
           <div id="pause-kick-buttons-container" style="display: flex; flex-direction: column; gap: 8px;">
@@ -796,7 +888,8 @@
         </div>
 
         <!-- Persistent Leave Button inside Pause Overlay -->
-        <div style="margin-top: 14px; border-top: 1px solid var(--border-subtle); padding-top: 12px; display: flex; justify-content: center;">
+        <div
+          style="margin-top: 14px; border-top: 1px solid var(--border-subtle); padding-top: 12px; display: flex; justify-content: center;">
           <button id="btn-pause-leave-room" type="button" class="btn btn-danger-outline btn-block">
             LEAVE ROOM
           </button>
@@ -825,24 +918,31 @@
           <!-- Option 1: Reveal First Letter -->
           <button id="btn-hint-first-letter" type="button" class="btn btn-block hint-option-btn">
             <span style="font-weight: 700; font-size: 13px;">Option 1: Reveal First Letter</span>
-            <span id="hint-first-letter-preview" class="text-accent" style="font-size: 12px; font-family: var(--font-mono); margin-top: 2px;">Starts with '...'</span>
+            <span id="hint-first-letter-preview" class="text-accent"
+              style="font-size: 12px; font-family: var(--font-mono); margin-top: 2px;">Starts with '...'</span>
           </button>
 
           <!-- Option 2: Reveal Word Count & Length -->
           <button id="btn-hint-word-count" type="button" class="btn btn-block hint-option-btn">
             <span style="font-weight: 700; font-size: 13px;">Option 2: Reveal Word Count & Length</span>
-            <span id="hint-word-count-preview" class="text-accent" style="font-size: 12px; font-family: var(--font-mono); margin-top: 2px;">... words (... letters)</span>
+            <span id="hint-word-count-preview" class="text-accent"
+              style="font-size: 12px; font-family: var(--font-mono); margin-top: 2px;">... words (... letters)</span>
           </button>
 
           <!-- Option 3: Custom Short Hint -->
           <div class="custom-hint-panel">
-            <label for="input-custom-hint" style="display: block; font-weight: 700; font-size: 13px; margin-bottom: 4px;">Option 3: Custom Short Hint</label>
-            <span class="text-secondary" style="font-size: 11px; display: block; margin-bottom: 6px;">Max 30 characters. Clue only - do not type the exact answer.</span>
+            <label for="input-custom-hint"
+              style="display: block; font-weight: 700; font-size: 13px; margin-bottom: 4px;">Option 3: Custom Short
+              Hint</label>
+            <span class="text-secondary" style="font-size: 11px; display: block; margin-bottom: 6px;">Max 30 characters.
+              Clue only - do not type the exact answer.</span>
             <div style="display: flex; gap: 6px;">
-              <input type="text" id="input-custom-hint" placeholder="e.g. Famous artist" maxlength="30" style="flex: 1;">
+              <input type="text" id="input-custom-hint" placeholder="e.g. Famous artist" maxlength="30"
+                style="flex: 1;">
               <button id="btn-submit-custom-hint" type="button" class="btn btn-primary btn-sm">Send</button>
             </div>
-            <div id="custom-hint-error" class="hidden" style="color: var(--danger); font-size: 11px; margin-top: 6px;"></div>
+            <div id="custom-hint-error" class="hidden" style="color: var(--danger); font-size: 11px; margin-top: 6px;">
+            </div>
           </div>
         </div>
       </div>
@@ -859,20 +959,26 @@
         <!-- FIXED HEADER -->
         <div class="hints-modal-header">
           <div style="display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1;">
-            <svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#FFD700" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0;">
+            <svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#FFD700" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0;">
               <path d="M9 18h6"></path>
               <path d="M10 22h4"></path>
               <path d="M12 2a7 7 0 0 0-7 7c0 2.5 1.5 4.5 3 6h8c1.5-1.5 3-3.5 3-6a7 7 0 0 0-7-7z"></path>
             </svg>
             <div style="min-width: 0;">
               <div style="display: flex; align-items: center; gap: 6px;">
-                <span id="hints-hub-tag-badge" class="badge" style="color: #FFD700; border-color: #FFD700; font-weight: 800;">HINTS HUB</span>
-                <span id="hints-hub-status-badge" class="mono text-secondary" style="font-size: 11px;">ACTIVE TURN</span>
+                <span id="hints-hub-tag-badge" class="badge"
+                  style="color: #FFD700; border-color: #FFD700; font-weight: 800;">HINTS HUB</span>
+                <span id="hints-hub-status-badge" class="mono text-secondary" style="font-size: 11px;">ACTIVE
+                  TURN</span>
               </div>
-              <h3 id="hints-hub-title" style="font-size: 15px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Request or Give Clues</h3>
+              <h3 id="hints-hub-title"
+                style="font-size: 15px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                Request or Give Clues</h3>
             </div>
           </div>
-          <button id="btn-close-hints-hub" type="button" class="btn btn-sm" style="flex-shrink: 0; margin-left: 8px;">Close</button>
+          <button id="btn-close-hints-hub" type="button" class="btn btn-sm"
+            style="flex-shrink: 0; margin-left: 8px;">Close</button>
         </div>
 
         <!-- 2 TABS (HIDDEN WHEN RESPONDING TO AN INCOMING REQUEST) -->
@@ -906,7 +1012,8 @@
           </div>
 
           <div style="margin-top: 6px;">
-            <button id="btn-send-hint-request" type="button" class="btn btn-primary btn-block" style="height: 42px; font-weight: 800; font-size: 13px;">
+            <button id="btn-send-hint-request" type="button" class="btn btn-primary btn-block"
+              style="height: 42px; font-weight: 800; font-size: 13px;">
               SEND HINT REQUEST
             </button>
           </div>
@@ -921,7 +1028,8 @@
 
         <!-- FIXED FOOTER -->
         <div class="hints-modal-footer">
-          <button id="btn-hints-cancel-mind" type="button" class="btn btn-danger-outline hidden" style="flex: 1; font-weight: 700; font-size: 13px; height: 36px;">
+          <button id="btn-hints-cancel-mind" type="button" class="btn btn-danger-outline hidden"
+            style="flex: 1; font-weight: 700; font-size: 13px; height: 36px;">
             I Changed My Mind (Cancel)
           </button>
           <button id="btn-dismiss-hints-hub" type="button" class="btn btn-sm">Done</button>
@@ -941,10 +1049,12 @@
           </div>
         </div>
         <div style="margin: 12px 0;">
-          <h3 id="incoming-hint-request-title" style="font-size: 16px; font-weight: 800; line-height: 1.3; color: #FFFFFF;">
+          <h3 id="incoming-hint-request-title"
+            style="font-size: 16px; font-weight: 800; line-height: 1.3; color: #FFFFFF;">
             Player requested a hint from you!
           </h3>
-          <p id="incoming-hint-request-desc" class="text-secondary" style="font-size: 13px; line-height: 1.4; margin-top: 6px;">
+          <p id="incoming-hint-request-desc" class="text-secondary"
+            style="font-size: 13px; line-height: 1.4; margin-top: 6px;">
             They are asking for a clue before submitting their turn guess.
           </p>
         </div>
@@ -952,7 +1062,8 @@
           <button id="btn-decline-hint-request" type="button" class="btn btn-danger-outline" style="flex: 1;">
             DECLINE REQUEST
           </button>
-          <button id="btn-accept-hint-request" type="button" class="btn btn-primary" style="flex: 1.2; font-weight: 700;">
+          <button id="btn-accept-hint-request" type="button" class="btn btn-primary"
+            style="flex: 1.2; font-weight: 700;">
             GIVE HINT
           </button>
         </div>
@@ -971,10 +1082,12 @@
           </div>
         </div>
         <div style="margin: 12px 0;">
-          <h3 id="local-hint-request-title" style="font-size: 16px; font-weight: 800; line-height: 1.3; color: #FFFFFF;">
+          <h3 id="local-hint-request-title"
+            style="font-size: 16px; font-weight: 800; line-height: 1.3; color: #FFFFFF;">
             Player 1 requested a hint from Player 2!
           </h3>
-          <p id="local-hint-request-desc" class="text-secondary" style="font-size: 13px; line-height: 1.4; margin-top: 6px;">
+          <p id="local-hint-request-desc" class="text-secondary"
+            style="font-size: 13px; line-height: 1.4; margin-top: 6px;">
             Pass the phone to Player 2 to give a secret hint, or decline the request.
           </p>
         </div>
@@ -982,7 +1095,8 @@
           <button id="btn-local-decline-hint" type="button" class="btn btn-danger-outline" style="flex: 1;">
             DECLINE
           </button>
-          <button id="btn-local-accept-hint" type="button" class="btn btn-primary" style="flex: 1.4; font-weight: 700; font-size: 13px;">
+          <button id="btn-local-accept-hint" type="button" class="btn btn-primary"
+            style="flex: 1.4; font-weight: 700; font-size: 13px;">
             PASS TO GIVE HINT
           </button>
         </div>
@@ -995,10 +1109,13 @@
     <div id="modal-confirm" class="modal-backdrop modal-confirm-backdrop hidden">
       <div class="confirm-modal-box sharp-modal-box">
         <div class="flex-between" style="border-bottom: 1px solid var(--border-subtle); padding-bottom: 8px;">
-          <span id="confirm-modal-title" style="font-size: 13px; font-weight: 800; font-family: var(--font-mono); letter-spacing: 0.05em; color: var(--accent);">CONFIRM ACTION</span>
+          <span id="confirm-modal-title"
+            style="font-size: 13px; font-weight: 800; font-family: var(--font-mono); letter-spacing: 0.05em; color: var(--accent);">CONFIRM
+            ACTION</span>
           <button id="btn-close-confirm-modal" type="button" class="btn btn-sm">Close</button>
         </div>
-        <div id="confirm-modal-message" style="font-size: 15px; font-weight: 600; line-height: 1.4; color: var(--text-primary); margin: 6px 0;">
+        <div id="confirm-modal-message"
+          style="font-size: 15px; font-weight: 600; line-height: 1.4; color: var(--text-primary); margin: 6px 0;">
           Are you sure?
         </div>
         <div class="flex-between gap-8 mt-8">
@@ -1013,19 +1130,23 @@
     <!-- ===================================================================== -->
     <div id="modal-privacy-curtain" class="modal-backdrop modal-privacy-backdrop hidden">
       <div class="privacy-curtain-card">
-        <button id="btn-privacy-curtain-cancel" type="button" class="privacy-curtain-cancel-btn" title="Cancel and return to Home Screen">
+        <button id="btn-privacy-curtain-cancel" type="button" class="privacy-curtain-cancel-btn"
+          title="Cancel and return to Home Screen">
           EXIT TO HOME
         </button>
-        <span class="badge badge-accent mb-12" style="font-weight: 800; letter-spacing: 0.5px;">1-DEVICE PASS & PLAY</span>
+        <span class="badge badge-accent mb-12" style="font-weight: 800; letter-spacing: 0.5px;">1-DEVICE PASS &
+          PLAY</span>
         <div class="privacy-curtain-icon-wrap">
-          <svg viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="#FF4D00" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="#FF4D00" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round">
             <rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect>
             <line x1="12" y1="18" x2="12.01" y2="18"></line>
             <polyline points="15 6 18 9 15 12"></polyline>
             <path d="M18 9H9"></path>
           </svg>
         </div>
-        <h2 id="privacy-curtain-title" class="privacy-curtain-title">PASS THE PHONE TO <span id="privacy-curtain-player-name">PLAYER</span></h2>
+        <h2 id="privacy-curtain-title" class="privacy-curtain-title">PASS THE PHONE TO <span
+            id="privacy-curtain-player-name">PLAYER</span></h2>
         <p id="privacy-curtain-subtitle" class="privacy-curtain-subtitle">
           Everyone else, look away! Your picks and turns are completely secret.
         </p>
@@ -1068,21 +1189,28 @@
           <span id="local-verify-choice-target-badge" class="badge">TARGET: PLAYER</span>
         </div>
 
-        <div style="margin: 12px 0; background: var(--bg-input); padding: 10px 12px; border: 1px solid var(--border-subtle); border-radius: 4px;">
+        <div
+          style="margin: 12px 0; background: var(--bg-input); padding: 10px 12px; border: 1px solid var(--border-subtle); border-radius: 4px;">
           <div style="font-size: 12px; color: var(--text-secondary);">Guessed Word:</div>
-          <div id="local-verify-choice-guess-text" style="font-size: 18px; font-weight: 800; color: #FFFFFF; margin-top: 2px;">"Guess"</div>
+          <div id="local-verify-choice-guess-text"
+            style="font-size: 18px; font-weight: 800; color: #FFFFFF; margin-top: 2px;">"Guess"</div>
           <div style="font-size: 12px; color: var(--text-muted); margin-top: 4px;">
-            Guessed by <strong id="local-verify-choice-guesser-name" class="text-accent">Guesser</strong> on <strong id="local-verify-choice-target-name">Target</strong>'s list.
+            Guessed by <strong id="local-verify-choice-guesser-name" class="text-accent">Guesser</strong> on <strong
+              id="local-verify-choice-target-name">Target</strong>'s list.
           </div>
         </div>
 
         <!-- Option B: Secret Verification Button -->
-        <button id="btn-local-verify-secret-pass" type="button" class="btn btn-primary btn-block" style="padding: 12px 14px; height: auto;">
-          <div style="font-weight: 800; font-size: 14px;">PASS TO <span id="local-verify-secret-target-btn-label">TARGET</span> TO VERIFY SECRETLY</div>
-          <div style="font-size: 11px; opacity: 0.85; margin-top: 2px;">Hides screen and lets target secretly tap their matching slot or say no</div>
+        <button id="btn-local-verify-secret-pass" type="button" class="btn btn-primary btn-block"
+          style="padding: 12px 14px; height: auto;">
+          <div style="font-weight: 800; font-size: 14px;">PASS TO <span
+              id="local-verify-secret-target-btn-label">TARGET</span> TO VERIFY SECRETLY</div>
+          <div style="font-size: 11px; opacity: 0.85; margin-top: 2px;">Hides screen and lets target secretly tap their
+            matching slot or say no</div>
         </button>
 
-        <div style="text-align: center; font-size: 11px; font-weight: 700; color: var(--text-muted); margin: 12px 0 8px 0; display: flex; align-items: center; gap: 8px;">
+        <div
+          style="text-align: center; font-size: 11px; font-weight: 700; color: var(--text-muted); margin: 12px 0 8px 0; display: flex; align-items: center; gap: 8px;">
           <div style="flex: 1; height: 1px; background: var(--border-subtle);"></div>
           <span>OR QUICK ORAL CHECK (SITTING TOGETHER)</span>
           <div style="flex: 1; height: 1px; background: var(--border-subtle);"></div>
@@ -1093,7 +1221,8 @@
         </p>
 
         <!-- Quick 10 rank buttons -->
-        <div id="local-verify-oral-ranks-container" style="display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px;">
+        <div id="local-verify-oral-ranks-container"
+          style="display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px;">
           <!-- #1 (+1pt) to #10 (+10pts) -->
         </div>
 
@@ -1118,16 +1247,19 @@
           <span class="badge badge-success">PRIVATE VIEW</span>
         </div>
 
-        <div style="margin: 12px 0; background: var(--bg-input); padding: 10px 12px; border: 1px solid var(--border-subtle); border-radius: 4px;">
+        <div
+          style="margin: 12px 0; background: var(--bg-input); padding: 10px 12px; border: 1px solid var(--border-subtle); border-radius: 4px;">
           <div style="font-size: 12px; color: var(--text-secondary);">Word to verify:</div>
-          <div id="local-secret-slots-guess-text" style="font-size: 18px; font-weight: 800; color: #FFFFFF; margin-top: 2px;">"Guess"</div>
+          <div id="local-secret-slots-guess-text"
+            style="font-size: 18px; font-weight: 800; color: #FFFFFF; margin-top: 2px;">"Guess"</div>
         </div>
 
         <p class="text-secondary" style="font-size: 12px; margin-bottom: 8px;">
           Tap the matching rank below to confirm it's on your list, or tap "Not on my list" below:
         </p>
 
-        <div id="local-secret-slots-list" style="display: flex; flex-direction: column; gap: 6px; max-height: 48vh; overflow-y: auto;">
+        <div id="local-secret-slots-list"
+          style="display: flex; flex-direction: column; gap: 6px; max-height: 48vh; overflow-y: auto;">
           <!-- Target's unguessed slots with item names -->
         </div>
 
@@ -1139,10 +1271,12 @@
       </div>
     </div>
 
+
   </div>
 
   <!-- MODULE SCRIPTS -->
-  <script type="module" src="suggestions.js?v=20261109b"></script>
-  <script type="module" src="app.js?v=20261109b"></script>
+  <script type="module" src="suggestions.js"></script>
+  <script type="module" src="app.js"></script>
 </body>
+
 </html>

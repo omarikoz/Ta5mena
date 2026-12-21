@@ -9,7 +9,7 @@ import {
   normalizeText, 
   getLevenshteinDistance, 
   searchSuggestions 
-} from "./suggestions.js?v=20261109b";
+} from "./suggestions.js";
 
 // ============================================================================
 // FIREBASE CONFIGURATION
@@ -34,6 +34,8 @@ class DatabaseService {
   constructor() {
     this.isFirebaseReady = false;
     this.fbDb = null;
+    this.connectionStatus = "Connecting to game server...";
+    this.serverTimeOffset = 0;
     this.listeners = new Map();
     this.broadcastChannel = null;
 
@@ -45,15 +47,71 @@ class DatabaseService {
   async initDatabase() {
     try {
       const { initializeApp, getApps, getApp } = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js");
-      const { getDatabase } = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js");
+      const { getAuth, signInAnonymously } = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js");
+      const { getDatabase, ref, onValue } = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js");
       
       const app = getApps().length === 0 ? initializeApp(this.activeConfig) : getApp();
-      this.fbDb = getDatabase(app);
-      this.isFirebaseReady = true;
+      const auth = getAuth(app);
+      if (!auth.currentUser) await signInAnonymously(auth);
+      if (!auth.currentUser) throw new Error("Anonymous sign-in did not produce a user.");
+
+      this.fbDb = getDatabase(app, this.activeConfig.databaseURL);
+      onValue(ref(this.fbDb, ".info/serverTimeOffset"), (snapshot) => {
+        this.serverTimeOffset = Number(snapshot.val()) || 0;
+      });
+      await new Promise((resolve, reject) => {
+        let connected = false;
+        const timeout = setTimeout(() => {
+          if (!connected) reject(new Error("Timed out waiting for the game server."));
+        }, 10000);
+        this.connectionUnsubscribe = onValue(ref(this.fbDb, ".info/connected"), (snapshot) => {
+          connected = snapshot.val() === true;
+          if (connected) {
+            clearTimeout(timeout);
+            this.isFirebaseReady = true;
+            this.setConnectionStatus("Connected to game server.", true);
+            resolve();
+          } else if (this.isFirebaseReady) {
+            if (this.heartbeatInterval) {
+              clearInterval(this.heartbeatInterval);
+              this.heartbeatInterval = null;
+            }
+            this.setConnectionStatus("Server unavailable. Reconnecting...", false);
+          }
+        }, (error) => {
+          clearTimeout(timeout);
+          reject(error);
+        });
+      });
       console.log("[Ta5mena] Connected to Firebase Realtime Database:", this.activeConfig.databaseURL);
     } catch (err) {
       console.warn("[Ta5mena] Firebase initialization error. Falling back to local multi-tab sync:", err);
+      this.setConnectionStatus("Server unavailable. Online multiplayer may not work.", false);
       this.setupLocalFallback();
+    }
+  }
+
+  setConnectionStatus(message, available) {
+    this.connectionStatus = message;
+    const banner = document.getElementById("server-unavailable-banner");
+    if (banner) {
+      banner.textContent = message;
+      banner.classList.toggle("hidden", available);
+    }
+  }
+
+  reportFirebaseError(error) {
+    this.setConnectionStatus("Server unavailable. Check your connection and Firebase setup.", false);
+    console.warn("[Ta5mena] Firebase request failed:", error);
+  }
+
+  serverNow() {
+    return Date.now() + this.serverTimeOffset;
+  }
+
+  assertOnlineRoomPath(path) {
+    if (String(path).split("/").includes("LOCAL")) {
+      throw new Error("Pass & Play state must not be written to the online database.");
     }
   }
 
@@ -72,22 +130,37 @@ class DatabaseService {
     await this.initPromise;
     if (this.isFirebaseReady && this.fbDb) {
       try {
-        const { ref, onValue, onDisconnect, set } = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js");
+        const { ref, onValue, onDisconnect, update, serverTimestamp } = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js");
         if (this.disconnectUnsub) {
           this.disconnectUnsub();
           this.disconnectUnsub = null;
         }
+        if (this.heartbeatInterval) clearInterval(this.heartbeatInterval);
 
         const connectedRef = ref(this.fbDb, ".info/connected");
-        const playerConnectedRef = ref(this.fbDb, `rooms/${roomCode}/players/${playerId}/connected`);
+        const playerRef = ref(this.fbDb, `rooms/${roomCode}/players/${playerId}`);
 
         this.disconnectUnsub = onValue(connectedRef, async (snap) => {
           if (snap.val() === true) {
-            await onDisconnect(playerConnectedRef).set(false);
-            await set(playerConnectedRef, true);
+            try {
+              await onDisconnect(playerRef).update({ connected: false, disconnectedAt: serverTimestamp() });
+              await update(playerRef, { connected: true, disconnectedAt: null, lastSeenAt: serverTimestamp() });
+              if (this.heartbeatInterval) clearInterval(this.heartbeatInterval);
+              this.heartbeatInterval = setInterval(() => {
+                update(playerRef, { lastSeenAt: serverTimestamp() }).catch((error) => {
+                  this.setConnectionStatus("Server unavailable. Reconnecting...", false);
+                  console.warn("[Ta5mena] Heartbeat write failed:", error);
+                });
+              }, 12000);
+            } catch (error) {
+              this.reportFirebaseError(error);
+              this.setConnectionStatus("Server unavailable. Reconnecting...", false);
+              console.warn("[Ta5mena] Connection tracking error:", error);
+            }
           }
-        });
+        }, (error) => this.reportFirebaseError(error));
       } catch (err) {
+        this.reportFirebaseError(err);
         console.warn("[Ta5mena] Connection tracking error:", err);
       }
     } else {
@@ -99,33 +172,17 @@ class DatabaseService {
     await this.initPromise;
     if (this.isFirebaseReady && this.fbDb) {
       try {
-        const { ref, set } = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js");
-        return set(ref(this.fbDb, `rooms/${roomCode}/players/${playerId}/connected`), isConnected);
-      } catch (err) {}
+        const { ref, update, serverTimestamp } = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js");
+        return update(ref(this.fbDb, `rooms/${roomCode}/players/${playerId}`), {
+          connected: isConnected,
+          disconnectedAt: isConnected ? null : serverTimestamp(),
+          lastSeenAt: serverTimestamp()
+        });
+      } catch (err) {
+        this.reportFirebaseError(err);
+      }
     } else {
       return this.set(`rooms/${roomCode}/players/${playerId}/connected`, isConnected);
-    }
-  }
-
-  async registerSoloLobbyDisconnect(roomCode) {
-    await this.initPromise;
-    if (this.isFirebaseReady && this.fbDb) {
-      try {
-        const { ref, onDisconnect } = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js");
-        const roomRef = ref(this.fbDb, `rooms/${roomCode}`);
-        await onDisconnect(roomRef).remove();
-      } catch (err) {}
-    }
-  }
-
-  async cancelSoloLobbyDisconnect(roomCode) {
-    await this.initPromise;
-    if (this.isFirebaseReady && this.fbDb) {
-      try {
-        const { ref, onDisconnect } = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js");
-        const roomRef = ref(this.fbDb, `rooms/${roomCode}`);
-        await onDisconnect(roomRef).cancel();
-      } catch (err) {}
     }
   }
 
@@ -134,22 +191,29 @@ class DatabaseService {
       this.disconnectUnsub();
       this.disconnectUnsub = null;
     }
+    if (this.heartbeatInterval) {
+      clearInterval(this.heartbeatInterval);
+      this.heartbeatInterval = null;
+    }
     if (this.isFirebaseReady && this.fbDb) {
       try {
         const { ref, onDisconnect } = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js");
-        const playerConnectedRef = ref(this.fbDb, `rooms/${roomCode}/players/${playerId}/connected`);
-        await onDisconnect(playerConnectedRef).cancel();
-        const roomRef = ref(this.fbDb, `rooms/${roomCode}`);
-        await onDisconnect(roomRef).cancel();
+        await onDisconnect(ref(this.fbDb, `rooms/${roomCode}/players/${playerId}`)).cancel();
       } catch (err) {}
     }
   }
 
   async set(path, data) {
+    this.assertOnlineRoomPath(path);
     await this.initPromise;
     if (this.isFirebaseReady && this.fbDb) {
-      const { ref, set } = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js");
-      return set(ref(this.fbDb, path), data);
+      try {
+        const { ref, set } = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js");
+        return await set(ref(this.fbDb, path), data);
+      } catch (error) {
+        this.reportFirebaseError(error);
+        throw error;
+      }
     } else {
       if (data === null) {
         return this.remove(path);
@@ -164,10 +228,16 @@ class DatabaseService {
   }
 
   async remove(path) {
+    this.assertOnlineRoomPath(path);
     await this.initPromise;
     if (this.isFirebaseReady && this.fbDb) {
-      const { ref, remove } = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js");
-      return remove(ref(this.fbDb, path));
+      try {
+        const { ref, remove } = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js");
+        return await remove(ref(this.fbDb, path));
+      } catch (error) {
+        this.reportFirebaseError(error);
+        throw error;
+      }
     } else {
       localStorage.removeItem("db_" + path);
       // Clean up in parent room cache if present
@@ -193,9 +263,14 @@ class DatabaseService {
   async get(path) {
     await this.initPromise;
     if (this.isFirebaseReady && this.fbDb) {
-      const { ref, get } = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js");
-      const snap = await get(ref(this.fbDb, path));
-      return snap.exists() ? snap.val() : null;
+      try {
+        const { ref, get } = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js");
+        const snap = await get(ref(this.fbDb, path));
+        return snap.exists() ? snap.val() : null;
+      } catch (error) {
+        this.reportFirebaseError(error);
+        throw error;
+      }
     } else {
       const item = localStorage.getItem("db_" + path);
       return item ? JSON.parse(item) : null;
@@ -203,10 +278,16 @@ class DatabaseService {
   }
 
   async update(path, partialData) {
+    this.assertOnlineRoomPath(path);
     await this.initPromise;
     if (this.isFirebaseReady && this.fbDb) {
-      const { ref, update } = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js");
-      return update(ref(this.fbDb, path), partialData);
+      try {
+        const { ref, update } = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js");
+        return await update(ref(this.fbDb, path), partialData);
+      } catch (error) {
+        this.reportFirebaseError(error);
+        throw error;
+      }
     } else {
       const current = (await this.get(path)) || {};
       const merged = { ...current, ...partialData };
@@ -214,14 +295,42 @@ class DatabaseService {
     }
   }
 
+  async transaction(path, updater) {
+    this.assertOnlineRoomPath(path);
+    await this.initPromise;
+    if (this.isFirebaseReady && this.fbDb) {
+      try {
+        const { ref, runTransaction } = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js");
+        const result = await runTransaction(ref(this.fbDb, path), updater, { applyLocally: false });
+        return { committed: result.committed, value: result.snapshot.val() };
+      } catch (error) {
+        this.reportFirebaseError(error);
+        throw error;
+      }
+    }
+
+    const current = await this.get(path);
+    const next = updater(current);
+    if (next === undefined) return { committed: false, value: current };
+    await this.set(path, next);
+    return { committed: true, value: next };
+  }
+
   async listen(path, callback) {
     await this.initPromise;
     if (this.isFirebaseReady && this.fbDb) {
-      const { ref, onValue } = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js");
-      const unsubscribe = onValue(ref(this.fbDb, path), (snapshot) => {
-        callback(snapshot.val());
-      });
-      return unsubscribe;
+      try {
+        const { ref, onValue } = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js");
+        return onValue(ref(this.fbDb, path), (snapshot) => {
+          callback(snapshot.val(), null);
+        }, (error) => {
+          this.reportFirebaseError(error);
+          callback(null, error);
+        });
+      } catch (error) {
+        this.reportFirebaseError(error);
+        throw error;
+      }
     } else {
       if (!this.listeners.has(path)) {
         this.listeners.set(path, new Set());
@@ -903,16 +1012,8 @@ class GameController {
       }
     });
 
-    // Window disconnect handler (sets connected to false, deletes solo lobby if host refreshes)
-    window.addEventListener("beforeunload", () => {
+    window.addEventListener("pagehide", () => {
       if (this.currentRoomCode) {
-        const isLobby = !this.roomData || !this.roomData.meta || this.roomData.meta.status === "lobby" || this.roomData.meta.status === "waiting";
-        const players = this.roomData ? Object.values(this.roomData.players || {}) : [];
-        if (isLobby && players.length <= 1) {
-          try {
-            navigator.sendBeacon(`https://ta5mena-default-rtdb.firebaseio.com/rooms/${this.currentRoomCode}.json?x-http-method-override=DELETE`);
-          } catch (e) {}
-        }
         if (this.myPlayerId) {
           db.setPlayerConnected(this.currentRoomCode, this.myPlayerId, false);
         }
@@ -1345,8 +1446,9 @@ class GameController {
 
   hasNoValidTargets(playerId, room) {
     const lists = room?.lists || {};
-    const playerIds = Object.keys(room?.players || {});
-    const opponentIds = playerIds.filter(id => id !== playerId);
+    const opponentIds = Object.values(room?.players || {})
+      .filter((player) => !player.left && player.id !== playerId)
+      .map((player) => player.id);
     if (opponentIds.length === 0) return true;
     return opponentIds.every(id => this.isPlayerListCompleted(id, lists));
   }
@@ -1401,10 +1503,12 @@ class GameController {
       }
     } catch (e) {}
 
-    // 3. Check direct pathname: /Ta5mena/ABCD or /ABCD
+    // 3. Check direct room paths without mistaking a four-letter Pages root for a code.
     try {
       const segments = window.location.pathname.split("/").filter(Boolean);
-      if (segments.length > 0) {
+      const appRoot = new URL(import.meta.url).pathname.replace(/\/app\.js(?:\?.*)?$/, "").replace(/\/+$/, "") || "/";
+      const currentPath = window.location.pathname.replace(/\/+$/, "") || "/";
+      if (segments.length > 0 && currentPath !== appRoot) {
         const last = segments[segments.length - 1].toUpperCase();
         if (/^[A-Z]{4}$/.test(last) && !last.includes(".")) {
           return last;
@@ -1489,7 +1593,7 @@ class GameController {
     const players = Object.values(room?.players || {});
     const allOffline = players.length === 0 || players.every(p => p.connected === false);
     const roomAge = Date.now() - (room?.meta?.createdAt || lastActivity);
-    const isDead10Min = allOffline && roomAge > 600000;
+    const isDead10Min = allOffline && roomAge > 3600000;
 
     if (!room || isInactive1Hr || isDead10Min) {
       if (room) {
@@ -1507,37 +1611,7 @@ class GameController {
       return;
     }
 
-    const status = room?.meta?.status;
-    const isLobbyOrWaiting = (status === "lobby" || status === "waiting");
-    const isSolo = players.length <= 1;
-
-    // RULE 1: If room is in lobby/waiting state with <= 1 player, delete rooms/{roomCode}, clear localStorage, strip URL, and go to clean Home Screen without any message
-    if (isLobbyOrWaiting && isSolo) {
-      try {
-        await db.remove(`rooms/${roomCodeFromUrl}`);
-      } catch (e) {}
-      this.discardSession();
-      try {
-        window.location.hash = "";
-        this.updateRoomUrl(null);
-      } catch (e) {}
-      this.switchView("home");
-      return;
-    }
-
-    // RULE 2: NEVER auto-reconnect on page load/refresh if room status is "lobby" / "waiting" (before game has started) OR if room has only 1 player
-    if (isLobbyOrWaiting || isSolo) {
-      this.discardSession();
-      try {
-        window.location.hash = "";
-        this.updateRoomUrl(null);
-      } catch (e) {}
-      this.inputRoomCode.value = roomCodeFromUrl;
-      this.switchView("home");
-      return;
-    }
-
-    // Room is active (game started: "entry", "playing", "game_over"): check if saved playerId belongs to this room
+    // Restore a matching seat in lobby or in-progress rooms after a refresh.
     const savedPlayerId = localStorage.getItem("ta5mena_player_id");
     const hostId = this.getRoomHostId(room);
     const hostPlayer = hostId && room.players ? room.players[hostId] : null;
@@ -1565,7 +1639,7 @@ class GameController {
         lastActivity: Date.now()
       });
       await db.trackPlayerConnection(roomCodeFromUrl, me.id);
-      this.subscribeToRoom(roomCodeFromUrl);
+      await this.subscribeToRoom(roomCodeFromUrl);
       this.showAlert(`Reconnected to room ${roomCodeFromUrl}!`);
     } else {
       // Player does not have a seat in this room: pre-fill room code on Home Screen
@@ -1588,7 +1662,6 @@ class GameController {
     this.currentRoomCode = roomCode;
     localStorage.setItem("ta5mena_player_id", playerId);
     localStorage.setItem("ta5mena_player_name", name);
-    localStorage.setItem("ta5mena_room_code", roomCode);
   }
 
   discardSession() {
@@ -1611,6 +1684,8 @@ class GameController {
   startLivenessCheck() {
     setInterval(async () => {
       if (!this.currentRoomCode || !this.roomData) return;
+      await this.handleHostGraceTimeout();
+      this.checkGamePauseState(this.roomData);
       const lastAct = this.roomData.lastActivity || this.roomData.meta?.createdAt || 0;
       if (Date.now() - lastAct > 3600000) {
         const code = this.currentRoomCode;
@@ -1622,7 +1697,54 @@ class GameController {
         this.leaveRoom();
         this.showAlert("Room closed after 1 hour of inactivity.");
       }
-    }, 60000);
+    }, 10000);
+  }
+
+  async handleHostGraceTimeout() {
+    const code = this.currentRoomCode;
+    const hostId = this.getRoomHostId(this.roomData);
+    const host = this.roomData?.players?.[hostId];
+    const disconnectedAt = Number(host?.disconnectedAt || host?.lastSeenAt || 0);
+    if (!code || !host || host.connected !== false || !disconnectedAt || db.serverNow() - disconnectedAt < 45000) return;
+
+    await db.transaction(`rooms/${code}`, (room) => {
+      if (!room?.players || this.getRoomHostId(room) !== hostId) return;
+      const currentHost = room.players[hostId];
+      const since = Number(currentHost?.disconnectedAt || currentHost?.lastSeenAt || 0);
+      if (currentHost?.connected !== false || !since || db.serverNow() - since < 45000) return;
+      const successor = Object.values(room.players).find((player) => player.id !== hostId && !player.left && player.connected !== false);
+      if (!successor) return;
+      room.hostId = successor.id;
+      room.meta.hostId = successor.id;
+      currentHost.isHost = false;
+      currentHost.left = true;
+      successor.isHost = true;
+      room.game ||= {};
+      const activePlayers = Object.values(room.players).filter((player) => !player.left);
+      if (room.meta.status === "playing") {
+        const order = (room.game.turnOrder || []).filter((id) => id !== hostId && room.players[id] && !room.players[id].left);
+        room.game.turnOrder = order;
+        if (order.length > 0) {
+          let nextIndex = order.indexOf(room.game.activePlayerId);
+          if (nextIndex < 0) nextIndex = (Number(room.game.currentTurnIndex) || 0) % order.length;
+          room.game.currentTurnIndex = nextIndex;
+          room.game.activePlayerId = order[nextIndex];
+          room.game.turnStartedAt = db.serverNow();
+          room.game.totalPausedMs = 0;
+          room.game.pausedAt = null;
+        }
+        if (activePlayers.length < 2) {
+          room.meta.status = "aborted";
+          room.meta.abortedReason = "Not enough players remain after the Host disconnected.";
+        }
+      }
+      room.game.lastAction = {
+        text: `${successor.name} is now the Host after the previous Host disconnected.`,
+        type: "general",
+        timestamp: db.serverNow()
+      };
+      return room;
+    });
   }
 
   startTimerTicker() {
@@ -1706,59 +1828,64 @@ class GameController {
         localStorage.setItem("ta5mena_player_name", name);
       } catch (e) {}
 
-      const roomCode = this.generateRoomCode();
       const playerId = this.getOrCreatePersistentPlayerId();
       this.myPlayerId = playerId;
       this.playerId = playerId;
+      let roomCode = "";
+      let created = false;
+      for (let attempt = 0; attempt < 8 && !created; attempt++) {
+        roomCode = this.generateRoomCode();
+        const now = db.serverNow();
+        const initialRoom = {
+          lastActivity: now,
+          hostId: playerId,
+          meta: {
+            code: roomCode,
+            hostId: playerId,
+            category: "singers",
+            turnTimer: 0,
+            autoSkipLastPlayer: false,
+            status: "lobby",
+            createdAt: now
+          },
+          players: {
+            [playerId]: {
+              id: playerId,
+              name: name,
+              isHost: true,
+              points: 0,
+              correctGuesses: 0,
+              listSubmitted: false,
+              targetCompleted: false,
+              connected: true,
+              lastSeenAt: now
+            }
+          },
+          lists: {},
+          finishedOrder: [],
+          game: {
+            turnOrder: [],
+            currentTurnIndex: 0,
+            activePlayerId: "",
+            round: 1,
+            lastAction: {
+              text: `Room created by ${name}. Waiting for players.`,
+              type: "general",
+              timestamp: now
+            },
+            confirmation: ""
+          }
+        };
+        const result = await db.transaction(`rooms/${roomCode}`, (existing) => existing === null ? initialRoom : undefined);
+        created = result.committed;
+      }
+      if (!created) throw new Error("Could not reserve a unique room code.");
       this.isHost = true;
       this.currentRoomCode = roomCode;
-
-      const initialRoom = {
-        lastActivity: Date.now(),
-        hostId: playerId,
-        meta: {
-          code: roomCode,
-          hostId: playerId,
-          category: "singers",
-          turnTimer: 0,
-          autoSkipLastPlayer: false,
-          status: "lobby",
-          createdAt: Date.now()
-        },
-        players: {
-          [playerId]: {
-            id: playerId,
-            name: name,
-            isHost: true,
-            points: 0,
-            correctGuesses: 0,
-            listSubmitted: false,
-            targetCompleted: false,
-            connected: true
-          }
-        },
-        lists: {},
-        finishedOrder: [],
-        game: {
-          turnOrder: [],
-          currentTurnIndex: 0,
-          activePlayerId: "",
-          round: 1,
-          lastAction: {
-            text: `Room created by ${name}. Waiting for players.`,
-            type: "general",
-            timestamp: Date.now()
-          },
-          confirmation: ""
-        }
-      };
-
-      await db.set(`rooms/${roomCode}`, initialRoom);
-      await db.registerSoloLobbyDisconnect(roomCode);
       await db.trackPlayerConnection(roomCode, playerId);
       this.saveSession(playerId, name, roomCode);
       this.updateRoomUrl(roomCode);
-      this.subscribeToRoom(roomCode);
+      await this.subscribeToRoom(roomCode);
     } catch (err) {
       console.error("Failed to create room in Firebase:", err);
       this.showAlert("Failed to create room. Please try again.");
@@ -1808,90 +1935,42 @@ class GameController {
       const myId = this.getOrCreatePersistentPlayerId();
       this.playerId = myId;
       this.myPlayerId = myId;
-      const existingPlayers = Object.values(room.players || {});
       const normInputName = name.trim().toLowerCase();
-      const hostId = this.getRoomHostId(room);
-      const hostPlayer = hostId && room.players ? room.players[hostId] : null;
-
-      // 1. Check if this device already has an existing seat in the room (myId) or matching host seat recovery
-      let seatPlayer = null;
-      if (room.players && room.players[myId]) {
-        seatPlayer = room.players[myId];
-      } else if (hostPlayer && hostPlayer.name && hostPlayer.name.trim().toLowerCase() === normInputName && (hostId === myId || hostPlayer.connected === false)) {
-        seatPlayer = hostPlayer;
-      }
+      const seatPlayer = room.players?.[myId] || null;
 
       if (seatPlayer) {
-        const updates = {};
-        updates[`players/${seatPlayer.id}/connected`] = true;
-        updates[`players/${seatPlayer.id}/left`] = false;
-        updates[`players/${seatPlayer.id}/name`] = name;
-        updates["lastActivity"] = Date.now();
-
-        if (room.meta && room.meta.status === "playing") {
-          const currentTurnOrder = room.game?.turnOrder || [];
-          if (!currentTurnOrder.includes(seatPlayer.id)) {
-            updates["game/turnOrder"] = [...currentTurnOrder, seatPlayer.id];
+        const result = await db.transaction(`rooms/${code}`, (current) => {
+          const currentSeat = current?.players?.[myId];
+          if (!currentSeat) return;
+          const duplicateName = Object.values(current.players).some((player) =>
+            player.id !== myId && !player.left && (player.name || "").trim().toLowerCase() === normInputName
+          );
+          if (duplicateName) return;
+          currentSeat.connected = true;
+          currentSeat.disconnectedAt = null;
+          currentSeat.lastSeenAt = db.serverNow();
+          currentSeat.left = false;
+          currentSeat.name = name;
+          current.lastActivity = db.serverNow();
+          if (current.meta?.status === "playing") {
+            current.game ||= {};
+            current.game.turnOrder ||= [];
+            if (!current.game.turnOrder.includes(myId)) current.game.turnOrder.push(myId);
           }
-
-          const activeCount = existingPlayers.filter(p => p.id !== seatPlayer.id && !p.left).length + 1;
-          if (activeCount >= 3) {
-            updates["game/lastAction"] = {
-              text: `${seatPlayer.name} rejoined! Match returned to 3+ Player Mode.`,
-              type: "general",
-              timestamp: Date.now()
-            };
-          }
+          return current;
+        });
+        if (!result.committed) {
+          this.showAlert("That seat is no longer available. Rejoin using your original device or choose another name.");
+          return;
         }
-
-        await db.update(`rooms/${code}`, updates);
-        this.saveSession(seatPlayer.id, name, code);
-        await this.touchRoomActivity(code);
-        await db.setPlayerConnected(code, seatPlayer.id, true);
-        await db.trackPlayerConnection(code, seatPlayer.id);
+        this.saveSession(myId, name, code);
+        await db.trackPlayerConnection(code, myId);
         this.updateRoomUrl(code);
-        this.subscribeToRoom(code);
+        await this.subscribeToRoom(code);
         this.showAlert(`Welcome back, ${seatPlayer.name}! Reconnected to seat.`);
         return;
       }
 
-      // 2. Before writing to rooms/{code}/players/{this.playerId}, inspect room.players for name collisions:
-      // If any OTHER player ID (id !== this.playerId) already has the same normalized name:
-      const otherPlayersWithSameName = existingPlayers.filter(
-        p => p && p.id !== myId && p.name && p.name.trim().toLowerCase() === normInputName
-      );
-
-      if (otherPlayersWithSameName.length > 0) {
-        const isLobby = !room.meta || room.meta.status === "lobby";
-        const activeConflict = otherPlayersWithSameName.find(p => p.connected === true && !p.left);
-        if (activeConflict) {
-          this.showAlert("Name already taken in this room! Pick another name.");
-          if (nameInput) nameInput.focus();
-          return;
-        }
-
-        // If disconnected (p.connected === false) and in lobby, delete the stale ghost node(s) first so it doesn't leave a clone behind
-        if (isLobby) {
-          for (const ghost of otherPlayersWithSameName) {
-            if (ghost.connected === false || ghost.left) {
-              try {
-                await db.remove(`rooms/${code}/players/${ghost.id}`);
-                await db.remove(`rooms/${code}/lists/${ghost.id}`);
-              } catch (e) {}
-            }
-          }
-        } else {
-          this.showAlert("Name already taken in this room! Pick another name.");
-          return;
-        }
-      }
-
-      if (room.meta && room.meta.status !== "lobby") {
-        this.showAlert("This match has already started and you do not have an existing seat in this room.");
-        return;
-      }
-
-      // 3. New player joining lobby with persistent device ID (writing to rooms/{code}/players/{this.playerId})
       const playerId = myId;
       const newPlayer = {
         id: playerId,
@@ -1901,15 +1980,31 @@ class GameController {
         correctGuesses: 0,
         listSubmitted: false,
         targetCompleted: false,
-        connected: true
+        connected: true,
+        lastSeenAt: db.serverNow()
       };
 
-      await db.update(`rooms/${code}/players/${playerId}`, newPlayer);
-      await this.touchRoomActivity(code);
+      const claim = await db.transaction(`rooms/${code}`, (current) => {
+        if (!current || current.meta?.status !== "lobby") return;
+        current.players ||= {};
+        const duplicateName = Object.values(current.players).some((player) =>
+          player.id !== playerId && !player.left && (player.name || "").trim().toLowerCase() === normInputName
+        );
+        if (duplicateName || current.players[playerId]) return;
+        current.players[playerId] = newPlayer;
+        current.lastActivity = db.serverNow();
+        return current;
+      });
+      if (!claim.committed) {
+        this.showAlert(room.meta?.status !== "lobby"
+          ? "This match has already started and you do not have an existing seat in this room."
+          : "Name already taken in this room, or the room changed. Pick another name.");
+        return;
+      }
       await db.trackPlayerConnection(code, playerId);
       this.saveSession(playerId, name, code);
       this.updateRoomUrl(code);
-      this.subscribeToRoom(code);
+      await this.subscribeToRoom(code);
     } catch (err) {
       console.error("Failed to join room in Firebase:", err);
       this.showAlert("Failed to join room. Please try again.");
@@ -2069,11 +2164,20 @@ class GameController {
   // ==========================================================================
 
   async subscribeToRoom(roomCode) {
+    if (!roomCode) return false;
+    const generation = (this.roomSubscriptionGeneration || 0) + 1;
+    this.roomSubscriptionGeneration = generation;
     if (this.roomUnsubscribe) {
       this.roomUnsubscribe();
+      this.roomUnsubscribe = null;
     }
 
-    this.roomUnsubscribe = await db.listen(`rooms/${roomCode}`, async (room) => {
+    const unsubscribe = await db.listen(`rooms/${roomCode}`, async (room, error) => {
+      if (generation !== this.roomSubscriptionGeneration) return;
+      if (error) {
+        db.setConnectionStatus("Server unavailable. Check your connection and try again.", false);
+        return;
+      }
       if (!room) {
         this.leaveRoom();
         this.showAlert("Room has been closed or removed.");
@@ -2123,6 +2227,12 @@ class GameController {
       this.updateMyListButtonVisibility(room);
       this.routeRoomState(room);
     });
+    if (generation !== this.roomSubscriptionGeneration) {
+      unsubscribe?.();
+      return false;
+    }
+    this.roomUnsubscribe = unsubscribe;
+    return true;
   }
 
   // --------------------------------------------------------------------------
@@ -2137,8 +2247,28 @@ class GameController {
 
     const hostId = this.getRoomHostId(room);
     const players = Object.values(room.players || {});
-    // Active disconnected players: Host if offline, or non-host who has not permanently left
-    const disconnected = players.filter(p => p.connected === false && (p.id === hostId || !p.left));
+    const disconnected = players.filter((player) => {
+      if (player.left || player.connected !== false) return false;
+      const since = Number(player.disconnectedAt || player.lastSeenAt || 0);
+      return since > 0 && db.serverNow() - since >= 45000 && (player.id === hostId || !player.left);
+    });
+
+    if (this.isHost && this.currentRoomCode) {
+      if (disconnected.length > 0 && !room.game?.pausedAt) {
+        db.transaction(`rooms/${this.currentRoomCode}`, (current) => {
+          if (!current?.game || current.game.pausedAt || current.meta?.status !== "playing") return;
+          current.game.pausedAt = db.serverNow();
+          return current;
+        });
+      } else if (disconnected.length === 0 && room.game?.pausedAt) {
+        db.transaction(`rooms/${this.currentRoomCode}`, (current) => {
+          if (!current?.game?.pausedAt || current.meta?.status !== "playing") return;
+          current.game.totalPausedMs = (Number(current.game.totalPausedMs) || 0) + Math.max(0, db.serverNow() - current.game.pausedAt);
+          current.game.pausedAt = null;
+          return current;
+        });
+      }
+    }
 
     if (disconnected.length > 0) {
       this.showPauseOverlay(room, disconnected);
@@ -3191,7 +3321,7 @@ class GameController {
 
   renderLobby(room) {
     this.lobbyRoomCode.innerHTML = `${room.meta.code} <span class="tap-copy-badge">TAP TO COPY</span>`;
-    const players = Object.values(room.players || {});
+    const players = Object.values(room.players || {}).filter((player) => !player.left);
     const playerCount = players.length;
 
     this.lobbyPlayerCount.textContent = `${playerCount} / MIN 2`;
@@ -3257,28 +3387,6 @@ class GameController {
     const hostId = this.getRoomHostId(room);
     this.lobbyPlayerList.innerHTML = "";
 
-    // Auto-clean duplicate ghost clones: if two entries have the exact same lowercase name and one is disconnected
-    if (this.isHost && this.currentRoomCode && (!room.meta || room.meta.status === "lobby")) {
-      const nameGroups = {};
-      players.forEach(p => {
-        const norm = (p.name || "").trim().toLowerCase();
-        if (norm) {
-          if (!nameGroups[norm]) nameGroups[norm] = [];
-          nameGroups[norm].push(p);
-        }
-      });
-      Object.values(nameGroups).forEach(group => {
-        if (group.length > 1) {
-          group.forEach(p => {
-            if (p.connected === false && p.id !== hostId && p.id !== this.myPlayerId) {
-              db.remove(`rooms/${this.currentRoomCode}/players/${p.id}`);
-              db.remove(`rooms/${this.currentRoomCode}/lists/${p.id}`);
-            }
-          });
-        }
-      });
-    }
-
     players.forEach(p => {
       const item = document.createElement("div");
       const isThisPlayerHost = (p.id === hostId);
@@ -3312,16 +3420,6 @@ class GameController {
 
       this.lobbyPlayerList.appendChild(item);
     });
-
-    // Solo lobby disconnect policy: if <= 1 connected player in lobby, register onDisconnect().remove() on whole room
-    if (this.isHost && this.currentRoomCode) {
-      const connectedCount = players.filter(p => p.connected !== false).length;
-      if (connectedCount <= 1) {
-        db.registerSoloLobbyDisconnect(this.currentRoomCode);
-      } else {
-        db.cancelSoloLobbyDisconnect(this.currentRoomCode);
-      }
-    }
 
     // Min players check (2 minimum required)
     const canStart = playerCount >= 2;
@@ -3386,7 +3484,6 @@ class GameController {
       return;
     }
 
-    await db.cancelSoloLobbyDisconnect(this.currentRoomCode);
     await db.update(`rooms/${this.currentRoomCode}/meta`, { status: "entry" });
     await this.touchRoomActivity();
   }
@@ -4038,7 +4135,7 @@ class GameController {
 
   updateEntryRosterStatus(room) {
     const hostId = this.getRoomHostId(room);
-    const players = Object.values(room.players || {});
+    const players = Object.values(room.players || {}).filter((player) => !player.left);
     let lockedCount = 0;
     this.entryStatusRoster.innerHTML = "";
 
@@ -4074,7 +4171,7 @@ class GameController {
   }
 
   async checkAllListsSubmitted(room) {
-    const players = Object.values(room.players || {});
+    const players = Object.values(room.players || {}).filter((player) => !player.left);
     if (players.length < 2) return;
 
     const allSubmitted = players.every(p => p.listSubmitted);
@@ -4094,7 +4191,9 @@ class GameController {
         "game/turnOrder": playerIds,
         "game/currentTurnIndex": 0,
         "game/activePlayerId": playerIds[0],
-        "game/turnStartedAt": Date.now(),
+        "game/turnStartedAt": db.serverNow(),
+        "game/totalPausedMs": 0,
+        "game/pausedAt": null,
         "game/round": 1,
         "game/lastAction": {
           text: `Match started! ${room.players[playerIds[0]].name}'s turn to guess.`,
@@ -4285,7 +4384,9 @@ class GameController {
         type: "skip",
         timestamp: Date.now()
       },
-      "game/turnStartedAt": Date.now(),
+      "game/turnStartedAt": db.serverNow(),
+      "game/totalPausedMs": 0,
+      "game/pausedAt": null,
       "lastActivity": Date.now()
     };
 
@@ -4747,39 +4848,103 @@ class GameController {
     });
   }
 
+  async commitOnlineCorrectGuess(targetPlayerId, rank, guesserId, expectedConfirmation = null) {
+    if (this.isLocalMode || !this.currentRoomCode) return false;
+    const result = await db.transaction(`rooms/${this.currentRoomCode}`, (current) => {
+      if (!current || current.meta?.status !== "playing") return;
+      const room = JSON.parse(JSON.stringify(current));
+      room.players ||= {};
+      room.lists ||= {};
+      room.game ||= {};
+      const guesser = room.players[guesserId];
+      const target = room.players[targetPlayerId];
+      const slot = room.lists[targetPlayerId]?.[rank];
+      if (!guesser || !target || target.left || !slot || slot.revealed) return;
+      if (expectedConfirmation) {
+        const activeConfirmation = room.game.confirmation;
+        if (!activeConfirmation || activeConfirmation.createdAt !== expectedConfirmation.createdAt ||
+            activeConfirmation.toPlayerId !== targetPlayerId || activeConfirmation.fromPlayerId !== guesserId) return;
+      } else if (room.game.activePlayerId !== guesserId) {
+        return;
+      }
+      if (room.game.pausedAt) return;
+
+      slot.revealed = true;
+      slot.guessedBy = guesser.name;
+      slot.guessedById = guesserId;
+      guesser.points = (Number(guesser.points) || 0) + (Number(slot.points) || Number(rank));
+      guesser.correctGuesses = (Number(guesser.correctGuesses) || 0) + 1;
+      const actionText = `${guesser.name} guessed '${slot.item}' on ${target.name}'s list (+${slot.points || rank} pts)`;
+      const activePlayers = Object.values(room.players).filter((player) => !player.left);
+      const targetComplete = this.isPlayerListCompleted(targetPlayerId, room.lists);
+      let actionType = "success";
+      let actionMessage = actionText;
+
+      if (targetComplete) {
+        target.targetCompleted = true;
+        if (activePlayers.length === 2) {
+          room.meta.status = "game_over";
+          actionType = "milestone";
+          actionMessage = `${guesser.name} finished ${target.name}'s list and wins the match!`;
+        } else {
+          const finished = Array.isArray(room.finishedOrder) ? room.finishedOrder : Object.values(room.finishedOrder || {});
+          if (!finished.includes(targetPlayerId)) finished.push(targetPlayerId);
+          room.finishedOrder = finished;
+          actionType = "milestone";
+          actionMessage = `${target.name}'s list is complete (${this.getOrdinalPlace(finished.length)})!`;
+        }
+      }
+
+      if (activePlayers.length === 2 && guesser.points >= 55) room.meta.status = "game_over";
+      if (activePlayers.length > 2 && activePlayers.every((player) => this.isPlayerListCompleted(player.id, room.lists))) {
+        room.meta.status = "game_over";
+      }
+
+      if (room.meta.status !== "game_over") {
+        const turnOrder = (room.game.turnOrder || []).filter((id) => room.players[id] && !room.players[id].left);
+        if (turnOrder.length > 0) {
+          let currentIndex = turnOrder.indexOf(room.game.activePlayerId);
+          if (currentIndex < 0) currentIndex = Number(room.game.currentTurnIndex) || 0;
+          let nextIndex = (currentIndex + 1) % turnOrder.length;
+          let nextRound = Number(room.game.round) || 1;
+          if (nextIndex === 0) nextRound++;
+          let attempts = 0;
+          while (attempts < turnOrder.length && room.meta.autoSkipLastPlayer === true && this.hasNoValidTargets(turnOrder[nextIndex], room)) {
+            nextIndex = (nextIndex + 1) % turnOrder.length;
+            if (nextIndex === 0) nextRound++;
+            attempts++;
+          }
+          room.game.turnOrder = turnOrder;
+          room.game.currentTurnIndex = nextIndex;
+          room.game.activePlayerId = turnOrder[nextIndex];
+          room.game.turnStartedAt = db.serverNow();
+          room.game.totalPausedMs = 0;
+          room.game.pausedAt = null;
+          room.game.round = nextRound;
+        }
+      }
+
+      room.game.confirmation = null;
+      room.game.pendingGuess = null;
+      room.game.waiting_for_confirmation = null;
+      room.game.lastAction = { text: actionMessage, type: actionType, timestamp: db.serverNow() };
+      room.lastActivity = db.serverNow();
+      return room;
+    });
+    return result.committed;
+  }
+
   async applyCorrectGuess(slot, targetPlayerId, targetPlayerName, guesserPlayer) {
-    const pointsAwarded = slot.points;
-    const newGuesserPoints = (guesserPlayer.points || 0) + pointsAwarded;
-
-    const actionText = `${guesserPlayer.name} guessed '${slot.item}' on ${targetPlayerName}'s list (+${pointsAwarded} pts)`;
-
     if (this.isLocalMode) {
       this.applyLocalCorrectGuess(slot, targetPlayerId, targetPlayerName, guesserPlayer);
       return;
     }
 
     const guesserId = guesserPlayer.id || this.myPlayerId;
-    const newGuesserGuesses = (guesserPlayer.correctGuesses || 0) + 1;
-
-    // Trigger sound effect based on slot value
-    if (pointsAwarded >= 8) {
-      this.soundEngine.playSniperCorrect();
-    } else {
-      this.soundEngine.playStandardCorrect();
-    }
-
-    const updates = {};
-    updates[`lists/${targetPlayerId}/${slot.rank}/revealed`] = true;
-    updates[`lists/${targetPlayerId}/${slot.rank}/guessedBy`] = guesserPlayer.name;
-    updates[`lists/${targetPlayerId}/${slot.rank}/guessedById`] = guesserId;
-    updates[`players/${guesserId}/points`] = newGuesserPoints;
-    updates[`players/${guesserId}/correctGuesses`] = newGuesserGuesses;
-    updates["lastActivity"] = Date.now();
-
-    this.checkAndRecordListCompletion(targetPlayerId, slot.rank, updates, actionText);
-
-    await db.update(`rooms/${this.currentRoomCode}`, updates);
-    await this.advanceTurn();
+    const committed = await this.commitOnlineCorrectGuess(targetPlayerId, slot.rank, guesserId);
+    if (!committed) return;
+    if (slot.points >= 8) this.soundEngine.playSniperCorrect();
+    else this.soundEngine.playStandardCorrect();
   }
 
   async advanceTurn() {
@@ -4810,7 +4975,9 @@ class GameController {
       currentTurnIndex: nextIndex,
       activePlayerId: nextActivePlayerId,
       round: nextRound,
-      turnStartedAt: Date.now(),
+      turnStartedAt: db.serverNow(),
+      totalPausedMs: 0,
+      pausedAt: null,
       confirmation: null
     });
   }
@@ -4908,28 +5075,13 @@ class GameController {
     if (confirmedRank !== null) {
       // Correct guess confirmed for slot #confirmedRank
       const slot = this.roomData.lists[this.myPlayerId][confirmedRank];
-      const points = slot.points;
-      const newPoints = (guesserPlayer.points || 0) + points;
-      const newGuesses = (guesserPlayer.correctGuesses || 0) + 1;
-      const actionText = `${confirmation.fromPlayerName} guessed '${slot.item}' on ${confirmation.toPlayerName}'s list (+${points} pts)`;
-
-      if (points >= 8) {
-        this.soundEngine.playSniperCorrect();
-      } else {
-        this.soundEngine.playStandardCorrect();
+      const committed = await this.commitOnlineCorrectGuess(this.myPlayerId, confirmedRank, guesserId, confirmation);
+      if (!committed) {
+        this.showAlert("That guess was already resolved or the turn changed.");
+        return;
       }
-
-      const updates = {};
-      updates[`lists/${this.myPlayerId}/${confirmedRank}/revealed`] = true;
-      updates[`lists/${this.myPlayerId}/${confirmedRank}/guessedBy`] = confirmation.fromPlayerName;
-      updates[`lists/${this.myPlayerId}/${confirmedRank}/guessedById`] = guesserId;
-      updates[`players/${guesserId}/points`] = newPoints;
-      updates[`players/${guesserId}/correctGuesses`] = newGuesses;
-      updates["lastActivity"] = Date.now();
-
-      this.checkAndRecordListCompletion(this.myPlayerId, confirmedRank, updates, actionText);
-
-      await db.update(`rooms/${this.currentRoomCode}`, updates);
+      if (slot.points >= 8) this.soundEngine.playSniperCorrect();
+      else this.soundEngine.playStandardCorrect();
     } else {
       // Missed guess ("Not on my list")
       this.soundEngine.playMiss();
@@ -4960,8 +5112,7 @@ class GameController {
       await db.update(`rooms/${this.currentRoomCode}`, updates);
     }
 
-    // Advance turn and clear confirmation
-    await this.advanceTurn();
+    if (confirmedRank === null) await this.advanceTurn();
   }
 
   // --------------------------------------------------------------------------
@@ -5226,7 +5377,7 @@ class GameController {
         this.localMatch.meta.status = "game_over";
         this.saveLocalMatch(this.localMatch);
         this.renderGameOver(this.localMatch);
-        this.switchView("game_over");
+        this.switchView("gameOver");
         return;
       }
       if (this.isHost) {
@@ -5388,20 +5539,35 @@ class GameController {
       "game/currentTurnIndex": 0,
       "game/activePlayerId": null,
       "game/confirmation": null,
+      "game/pendingGuess": null,
+      "game/waiting_for_confirmation": null,
+      "game/pausedAt": null,
+      "game/totalPausedMs": 0,
       "game/lastAction": {
         text: "New match starting. Host is choosing category.",
         timestamp: Date.now()
       },
       "finishedOrder": [],
-      "lists": {}
+      "lists": {},
+      "hints": null,
+      "hintRequest": null,
+      "lastCallout": null
     };
 
     const players = this.roomData.players || {};
     Object.keys(players).forEach(pid => {
+      if (players[pid].left) {
+        updates[`players/${pid}`] = null;
+        updates[`lists/${pid}`] = null;
+        return;
+      }
       updates[`players/${pid}/points`] = 0;
       updates[`players/${pid}/correctGuesses`] = 0;
       updates[`players/${pid}/listSubmitted`] = false;
       updates[`players/${pid}/targetCompleted`] = false;
+      updates[`players/${pid}/left`] = false;
+      updates[`players/${pid}/missedGuesses`] = null;
+      updates[`players/${pid}/hints`] = null;
     });
 
     await db.update(`rooms/${this.currentRoomCode}`, updates);
@@ -5614,7 +5780,7 @@ class GameController {
   // ==========================================================================
 
   async setRoomTurnTimer(seconds) {
-    if (!this.isHost || !this.currentRoomCode) return;
+    if (this.isLocalMode || !this.isHost || !this.currentRoomCode) return;
     try {
       await db.set(`rooms/${this.currentRoomCode}/meta/turnTimer`, seconds);
       this.lobbyTimerOptions?.forEach(btn => {
@@ -5669,12 +5835,26 @@ class GameController {
       this.modalPrivacyCurtain?.classList.contains("open") ||
       this.modalPauseOverlay?.classList.contains("open")
     );
-    if (room.meta?.isPaused || isModalOpen) {
+    if (room.meta?.isPaused) {
       return;
     }
 
-    const turnStartedAt = room.game?.turnStartedAt || Date.now();
-    const elapsedMs = Math.max(0, Date.now() - turnStartedAt);
+    const now = db.serverNow();
+    const turnStartedAt = room.game?.turnStartedAt || now;
+    if (this.timerTrackedTurnStart !== turnStartedAt) {
+      this.timerTrackedTurnStart = turnStartedAt;
+      this.timerLocalPauseStartedAt = null;
+      this.timerLocalPausedMs = 0;
+    }
+    if (isModalOpen && !room.game?.pausedAt) {
+      if (!this.timerLocalPauseStartedAt) this.timerLocalPauseStartedAt = now;
+    } else if (this.timerLocalPauseStartedAt) {
+      this.timerLocalPausedMs += Math.max(0, now - this.timerLocalPauseStartedAt);
+      this.timerLocalPauseStartedAt = null;
+    }
+    const clockEnd = Number(room.game?.pausedAt) || now;
+    const activeLocalPause = this.timerLocalPauseStartedAt ? now - this.timerLocalPauseStartedAt : 0;
+    const elapsedMs = Math.max(0, clockEnd - turnStartedAt - (Number(room.game?.totalPausedMs) || 0) - this.timerLocalPausedMs - activeLocalPause);
     const elapsedSec = elapsedMs / 1000;
     const remainingSec = Math.max(0, Math.ceil(timerSec - elapsedSec));
 
@@ -5709,7 +5889,7 @@ class GameController {
     }
 
     // Auto-advance turn if timer reaches 0
-    if (remainingSec === 0 && !this.isHandlingTimeout) {
+    if (remainingSec === 0 && !isModalOpen && !room.game?.pausedAt && !this.isHandlingTimeout) {
       this.isHandlingTimeout = true;
       const activePid = room.game?.activePlayerId;
       const activePlayer = room.players ? room.players[activePid] : null;
@@ -5743,6 +5923,7 @@ class GameController {
   getPlayersWithHiddenSlots(room = (this.isLocalMode ? this.localMatch : this.roomData)) {
     if (!room || !room.players || !room.lists) return [];
     const activePlayers = Object.values(room.players).filter(p => {
+      if (p.left) return false;
       if (!this.isLocalMode && p.connected === false) return false;
       return true;
     });
@@ -5781,9 +5962,10 @@ class GameController {
       onConfirm: async () => {
         if (this.isLocalMode) {
           if (!this.localMatch) return;
-          this.localMatch.meta.status = "gameover";
+          this.localMatch.meta.status = "game_over";
           this.saveLocalMatch(this.localMatch);
           this.renderGameOver(this.localMatch);
+          this.switchView("gameOver");
           this.showAlert("Match ended by Host. Proceeding to Podium.");
           return;
         }
@@ -6095,7 +6277,7 @@ class GameController {
         this.startLocalGameTurn();
       } else if (match.meta.status === "game_over") {
         this.renderGameOver(match);
-        this.switchView("game_over");
+        this.switchView("gameOver");
       }
       this.showAlert("Resumed your Pass & Play match!");
     } catch (e) {
@@ -6407,7 +6589,7 @@ class GameController {
 
     let milestoneAnnouncement = null;
     if (allRevealed) {
-      if (is2PlayerLocal || newGuesserPoints >= 55) {
+      if (is2PlayerLocal) {
         this.localMatch.meta.status = "game_over";
         this.localMatch.game.lastAction = {
           text: `${guesserPlayer.name} finished ${targetPlayerName}'s list (55 pts) and WINS the match!`,
@@ -6416,7 +6598,7 @@ class GameController {
         };
         this.saveLocalMatch(this.localMatch);
         this.renderGameOver(this.localMatch);
-        this.switchView("game_over");
+        this.switchView("gameOver");
         return;
       }
 
@@ -6459,7 +6641,7 @@ class GameController {
       this.localMatch.meta.status = "game_over";
       this.saveLocalMatch(this.localMatch);
       this.renderGameOver(this.localMatch);
-      this.switchView("game_over");
+      this.switchView("gameOver");
       return;
     }
 
