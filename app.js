@@ -302,13 +302,25 @@ class DatabaseService {
     this.assertOnlineRoomPath(path);
     await this.initPromise;
     if (this.isFirebaseReady && this.fbDb) {
+      let unsubscribe = null;
       try {
-        const { ref, runTransaction } = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js");
-        const result = await runTransaction(ref(this.fbDb, path), updater, { applyLocally: false });
+        const { ref, onValue, runTransaction } = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js");
+        const databaseRef = ref(this.fbDb, path);
+        await new Promise((resolve, reject) => {
+          let primed = false;
+          unsubscribe = onValue(databaseRef, () => {
+            if (primed) return;
+            primed = true;
+            resolve();
+          }, reject);
+        });
+        const result = await runTransaction(databaseRef, updater, { applyLocally: false });
         return { committed: result.committed, value: result.snapshot.val() };
       } catch (error) {
         this.reportFirebaseError(error);
         throw error;
+      } finally {
+        unsubscribe?.();
       }
     }
 
@@ -1477,6 +1489,7 @@ class GameController {
       } catch (e) {}
       return;
     }
+    this.updateRoomCodeUi(roomCode);
     try {
       const roomUrl = this.getRoomUrl(roomCode);
       window.history.replaceState({ roomCode }, "", roomUrl);
@@ -1665,6 +1678,30 @@ class GameController {
     this.currentRoomCode = roomCode;
     localStorage.setItem("ta5mena_player_id", playerId);
     localStorage.setItem("ta5mena_player_name", name);
+    this.updateRoomCodeUi(roomCode);
+  }
+
+  updateRoomCodeUi(roomCode = this.currentRoomCode) {
+    const code = String(roomCode || "").toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4);
+    if (!/^[A-Z]{4}$/.test(code)) return;
+    if (this.headerRoomCode) this.headerRoomCode.textContent = code;
+    if (this.lobbyRoomCode) {
+      this.lobbyRoomCode.textContent = code;
+      const copyBadge = document.createElement("span");
+      copyBadge.className = "tap-copy-badge";
+      copyBadge.textContent = "TAP TO COPY";
+      this.lobbyRoomCode.appendChild(copyBadge);
+      this.lobbyRoomCode.title = `Tap to copy room code ${code}`;
+    }
+    if (this.headerRoomTag) this.headerRoomTag.title = `Tap to copy room code ${code}`;
+    if (this.btnCopyCode) {
+      this.btnCopyCode.dataset.roomCode = code;
+      this.btnCopyCode.title = `Copy room code ${code}`;
+    }
+    if (this.btnShareLink) {
+      this.btnShareLink.dataset.roomCode = code;
+      this.btnShareLink.title = `Copy invite link for room ${code}`;
+    }
   }
 
   discardSession() {
@@ -1885,6 +1922,7 @@ class GameController {
       if (!created) throw new Error("Could not reserve a unique room code.");
       this.isHost = true;
       this.currentRoomCode = roomCode;
+      this.updateRoomCodeUi(roomCode);
       await db.trackPlayerConnection(roomCode, playerId);
       this.saveSession(playerId, name, roomCode);
       this.updateRoomUrl(roomCode);
@@ -1941,6 +1979,11 @@ class GameController {
       const normInputName = name.trim().toLowerCase();
       const seatPlayer = room.players?.[myId] || null;
 
+      if (!seatPlayer && room.meta?.status !== "lobby") {
+        this.showAlert("This match is already in progress or closed. Ask the host for a new lobby code.");
+        return;
+      }
+
       if (seatPlayer) {
         const result = await db.transaction(`rooms/${code}`, (current) => {
           const currentSeat = current?.players?.[myId];
@@ -1963,7 +2006,18 @@ class GameController {
           return current;
         });
         if (!result.committed) {
-          this.showAlert("That seat is no longer available. Rejoin using your original device or choose another name.");
+          const currentRoom = result.value || await db.get(`rooms/${code}`);
+          if (!currentRoom) {
+            this.showAlert(`Room "${code}" no longer exists.`);
+          } else if (currentRoom.meta?.status !== "lobby" && !currentRoom.players?.[myId]) {
+            this.showAlert("This match is already in progress or closed, and this device has no seat in it.");
+          } else if (Object.values(currentRoom.players || {}).some((player) =>
+            player.id !== myId && !player.left && (player.name || "").trim().toLowerCase() === normInputName
+          )) {
+            this.showAlert("That name is already in use in this room. Choose another name.");
+          } else {
+            this.showAlert("This device's seat changed while reconnecting. Please try again.");
+          }
           return;
         }
         this.saveSession(myId, name, code);
@@ -1999,9 +2053,20 @@ class GameController {
         return current;
       });
       if (!claim.committed) {
-        this.showAlert(room.meta?.status !== "lobby"
-          ? "This match has already started and you do not have an existing seat in this room."
-          : "Name already taken in this room, or the room changed. Pick another name.");
+        const currentRoom = claim.value || await db.get(`rooms/${code}`);
+        if (!currentRoom) {
+          this.showAlert(`Room "${code}" no longer exists.`);
+        } else if (currentRoom.meta?.status !== "lobby") {
+          this.showAlert("This match is already in progress or closed. Ask the host for a new lobby code.");
+        } else if (Object.values(currentRoom.players || {}).some((player) =>
+          player.id !== playerId && !player.left && (player.name || "").trim().toLowerCase() === normInputName
+        )) {
+          this.showAlert("That name is already in use in this room. Choose another name.");
+        } else if (currentRoom.players?.[playerId]) {
+          this.showAlert("A seat for this device already exists. Rejoin the room instead.");
+        } else {
+          this.showAlert("The room changed while you were joining. Please try again.");
+        }
         return;
       }
       await db.trackPlayerConnection(code, playerId);
@@ -2010,7 +2075,10 @@ class GameController {
       await this.subscribeToRoom(code);
     } catch (err) {
       console.error("Failed to join room in Firebase:", err);
-      this.showAlert("Failed to join room. Please try again.");
+      const errorCode = String(err?.code || "").toLowerCase();
+      this.showAlert(errorCode.includes("permission")
+        ? "Firebase denied access to this room. Check Anonymous Auth and database rules."
+        : "Could not reach the room server. Check your connection and try again.");
     } finally {
       this.isJoining = false;
       if (joinBtn) {
@@ -2195,6 +2263,10 @@ class GameController {
         return;
       }
 
+      if (!this.isLocalMode) {
+        this.currentRoomCode = roomCode;
+        this.updateRoomCodeUi(roomCode);
+      }
       this.roomData = room;
       const me = room.players ? room.players[this.myPlayerId] : null;
       if (!me) {
@@ -3323,7 +3395,7 @@ class GameController {
   // ==========================================================================
 
   renderLobby(room) {
-    this.lobbyRoomCode.innerHTML = `${room.meta.code} <span class="tap-copy-badge">TAP TO COPY</span>`;
+    this.updateRoomCodeUi(this.currentRoomCode || room.meta.code);
     const players = Object.values(room.players || {}).filter((player) => !player.left);
     const playerCount = players.length;
 
