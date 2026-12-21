@@ -127,6 +127,7 @@ class DatabaseService {
   }
 
   async trackPlayerConnection(roomCode, playerId) {
+    this.assertOnlineRoomPath(`rooms/${roomCode}`);
     await this.initPromise;
     if (this.isFirebaseReady && this.fbDb) {
       try {
@@ -169,6 +170,7 @@ class DatabaseService {
   }
 
   async setPlayerConnected(roomCode, playerId, isConnected) {
+    this.assertOnlineRoomPath(`rooms/${roomCode}`);
     await this.initPromise;
     if (this.isFirebaseReady && this.fbDb) {
       try {
@@ -187,6 +189,7 @@ class DatabaseService {
   }
 
   async stopPlayerConnectionTracking(roomCode, playerId) {
+    this.assertOnlineRoomPath(`rooms/${roomCode}`);
     if (this.disconnectUnsub) {
       this.disconnectUnsub();
       this.disconnectUnsub = null;
@@ -1013,7 +1016,7 @@ class GameController {
     });
 
     window.addEventListener("pagehide", () => {
-      if (this.currentRoomCode) {
+      if (this.currentRoomCode && !this.isLocalMode && this.currentRoomCode !== "LOCAL") {
         if (this.myPlayerId) {
           db.setPlayerConnected(this.currentRoomCode, this.myPlayerId, false);
         }

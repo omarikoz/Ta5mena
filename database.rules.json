@@ -4,8 +4,8 @@
     ".write": false,
     "rooms": {
       "$roomCode": {
-        ".read": "auth != null",
-        ".write": "auth != null",
+        ".read": "auth != null && $roomCode.matches(/^[A-Z]{4}$/)",
+        ".write": "auth != null && $roomCode.matches(/^[A-Z]{4}$/)",
         ".validate": "$roomCode.matches(/^[A-Z]{4}$/)"
       }
     }
