@@ -722,6 +722,11 @@ class GameController {
 
     // Lobby
     this.lobbyRoomCode = document.getElementById("lobby-room-code");
+    this.lobbySettingsDetails = document.getElementById("lobby-settings-details");
+    this.lobbySettingsSummaryValue = document.getElementById("lobby-settings-summary-value");
+    if (this.lobbySettingsDetails && window.matchMedia("(max-width: 640px)").matches) {
+      this.lobbySettingsDetails.open = false;
+    }
     this.btnCopyCode = document.getElementById("btn-copy-code");
     this.btnShareLink = document.getElementById("btn-share-link");
     this.categoryOptionBtns = document.querySelectorAll(".category-option-btn");
@@ -910,6 +915,8 @@ class GameController {
 
     // Tactical Callout Bar & Stamp
     this.gameCalloutBar = document.getElementById("game-callout-bar");
+    this.btnOpenCallouts = document.getElementById("btn-open-callouts");
+    this.btnCloseCallouts = document.getElementById("btn-close-callouts");
     this.btnCallouts = document.querySelectorAll(".btn-callout");
     this.calloutStampContainer = document.getElementById("callout-stamp-container");
     this.calloutCooldownBadge = document.getElementById("callout-cooldown-badge");
@@ -930,6 +937,16 @@ class GameController {
     this.btnCloseConfirmModal?.addEventListener("click", () => this.closeConfirmModal());
     this.modalConfirm?.addEventListener("click", (e) => {
       if (e.target === this.modalConfirm) this.closeConfirmModal();
+    });
+    this.btnOpenCallouts?.addEventListener("click", () => this.setCalloutSheetOpen(true));
+    this.btnCloseCallouts?.addEventListener("click", () => this.setCalloutSheetOpen(false));
+    this.gameCalloutBar?.addEventListener("click", (e) => {
+      if (e.target.classList.contains("callout-sheet-scrim")) this.setCalloutSheetOpen(false);
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && this.gameCalloutBar?.classList.contains("open")) {
+        this.setCalloutSheetOpen(false);
+      }
     });
     this.btnModalConfirmAction?.addEventListener("click", () => {
       if (this.pendingConfirmCallback) {
@@ -3398,6 +3415,11 @@ class GameController {
     this.updateRoomCodeUi(this.currentRoomCode || room.meta.code);
     const players = Object.values(room.players || {}).filter((player) => !player.left);
     const playerCount = players.length;
+    const categoryLabel = this.getCategoryTitle(room.meta.category || "singers", room.meta.customCategory);
+    const timerSeconds = Number(room.meta?.turnTimer) || 0;
+    if (this.lobbySettingsSummaryValue) {
+      this.lobbySettingsSummaryValue.textContent = `${categoryLabel} · ${timerSeconds ? `${timerSeconds}s TIMER` : "TIMER OFF"}`;
+    }
 
     this.lobbyPlayerCount.textContent = `${playerCount} / MIN 2`;
 
@@ -3447,7 +3469,7 @@ class GameController {
     }
 
     // Turn Timer selector in lobby
-    const currentTimer = Number(room.meta?.turnTimer) || 0;
+    const currentTimer = timerSeconds;
     this.lobbyTimerOptions.forEach(btn => {
       const sec = parseInt(btn.dataset.seconds, 10) || 0;
       btn.classList.toggle("selected", sec === currentTimer);
@@ -6060,6 +6082,16 @@ class GameController {
   // EMOJI-FREE TYPOGRAPHIC TACTICAL STAMPS (ZERO EMOJIS)
   // ==========================================================================
 
+  setCalloutSheetOpen(isOpen) {
+    if (!this.gameCalloutBar) return;
+    this.gameCalloutBar.classList.toggle("hidden", !isOpen);
+    this.gameCalloutBar.classList.toggle("open", isOpen);
+    this.gameCalloutBar.setAttribute("aria-hidden", String(!isOpen));
+    this.btnOpenCallouts?.setAttribute("aria-expanded", String(isOpen));
+    if (isOpen) this.btnCloseCallouts?.focus({ preventScroll: true });
+    else this.btnOpenCallouts?.focus({ preventScroll: true });
+  }
+
   async sendCallout(calloutText) {
     if (!calloutText) return;
     const now = Date.now();
@@ -6072,6 +6104,7 @@ class GameController {
 
     this.lastCalloutTime = now;
     this.updateCalloutCooldownUi();
+    this.setCalloutSheetOpen(false);
 
     let senderName = "Player";
     if (this.isLocalMode) {

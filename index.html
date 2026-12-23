@@ -336,7 +336,13 @@
         </div>
 
         <!-- Category Picker (Host selectable, Guest view-only) -->
-        <div style="margin-top: 10px;">
+        <details id="lobby-settings-details" class="lobby-settings-details" open>
+          <summary class="lobby-settings-summary">
+            <span class="lobby-settings-title">MATCH SETUP</span>
+            <span id="lobby-settings-summary-value" class="lobby-settings-summary-value">SINGERS · TIMER OFF</span>
+            <span class="lobby-settings-toggle" aria-hidden="true"></span>
+          </summary>
+          <div class="lobby-settings-content">
           <div class="flex-between" style="margin-bottom: 8px;">
             <label style="font-weight: 700; font-size: 13px;">MATCH CATEGORY</label>
             <span id="category-badge-note" class="badge">HOST SELECTS</span>
@@ -415,6 +421,7 @@
             </div>
           </div>
         </div>
+        </details>
       </div>
 
       <!-- Player Roster -->
@@ -550,9 +557,18 @@
         <div class="flex-between" style="margin-bottom: 8px; flex-wrap: wrap; gap: 6px;">
           <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
             <span id="game-round-indicator" class="badge badge-accent">ROUND 1</span>
-            <span class="text-secondary unified-bar-subtitle">TAP A PLAYER TO TARGET / VIEW LIST</span>
+            <span class="text-secondary unified-bar-subtitle">TAP A NAME TO VIEW LIST</span>
           </div>
           <div style="display: flex; align-items: center; gap: 6px;">
+            <button id="btn-open-callouts" type="button" class="btn btn-sm btn-callouts-trigger"
+              aria-controls="game-callout-bar" aria-expanded="false" title="Open tactical callouts">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 5h16v11H8l-4 4z"></path>
+                <path d="M8 9h8M8 12h5"></path>
+              </svg>
+              <span>CALLOUTS</span>
+            </button>
             <button id="btn-top-host-skip-turn" type="button" class="btn btn-sm btn-danger-outline hidden">SKIP
               TURN</button>
           </div>
@@ -705,21 +721,32 @@
         </div>
       </div>
 
-      <!-- TACTICAL CALLOUT BAR (Emoji-Free Kinetic Stamps) -->
-      <div id="game-callout-bar" class="card callout-bar-card">
-        <div class="flex-between" style="margin-bottom: 8px;">
-          <span
-            style="font-weight: 700; font-size: 11px; font-family: var(--font-mono); color: var(--text-secondary);">TACTICAL
-            CALLOUTS</span>
-          <span id="callout-cooldown-badge" class="badge" style="font-size: 10px; display: none;">COOLDOWN</span>
+      <!-- TACTICAL CALLOUT SHEET -->
+      <div id="game-callout-bar" class="callout-sheet hidden" aria-hidden="true">
+        <div class="callout-sheet-scrim"></div>
+        <section class="callout-sheet-panel" role="dialog" aria-modal="true" aria-labelledby="callout-sheet-title">
+          <div class="callout-sheet-header">
+            <div>
+              <h2 id="callout-sheet-title">TACTICAL CALLOUTS</h2>
+              <span id="callout-cooldown-badge" class="badge callout-cooldown-badge">READY</span>
+            </div>
+            <button id="btn-close-callouts" type="button" class="btn btn-sm btn-close-callouts"
+              aria-label="Close tactical callouts" title="Close">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" aria-hidden="true">
+                <path d="M18 6 6 18M6 6l12 12"></path>
+              </svg>
+            </button>
+          </div>
+          <div class="callout-buttons-grid">
+            <button type="button" class="btn btn-callout" data-callout="SNIPED">SNIPED</button>
+            <button type="button" class="btn btn-callout" data-callout="HOW?!">HOW?!</button>
+            <button type="button" class="btn btn-callout" data-callout="HURRY UP">HURRY UP</button>
+            <button type="button" class="btn btn-callout" data-callout="TOO EASY">TOO EASY</button>
+          </div>
         </div>
-        <div class="callout-buttons-grid">
-          <button type="button" class="btn btn-callout" data-callout="SNIPED">[ SNIPED ]</button>
-          <button type="button" class="btn btn-callout" data-callout="HOW?!">[ HOW?! ]</button>
-          <button type="button" class="btn btn-callout" data-callout="HURRY UP">[ HURRY UP ]</button>
-          <button type="button" class="btn btn-callout" data-callout="TOO EASY">[ TOO EASY ]</button>
-        </div>
-      </div>
+      </section>
+    </div>
 
       <!-- KINETIC TYPOGRAPHY STAMP DISPLAY -->
       <div id="callout-stamp-container" class="callout-stamp-container hidden" aria-live="polite"></div>
