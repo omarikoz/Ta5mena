@@ -3950,3 +3950,9 @@ header.app-header {
   display: none !important;
 }
 
+
+
+/* Prevent the page behind the callout dialog from scrolling. */
+body.callout-sheet-open {
+  overflow: hidden !important;
+}
