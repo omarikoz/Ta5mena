@@ -944,8 +944,33 @@ class GameController {
       if (e.target.classList.contains("callout-sheet-scrim")) this.setCalloutSheetOpen(false);
     });
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && this.gameCalloutBar?.classList.contains("open")) {
+      if (!this.gameCalloutBar?.classList.contains("open")) return;
+
+      if (e.key === "Escape") {
+        e.preventDefault();
         this.setCalloutSheetOpen(false);
+        return;
+      }
+
+      if (e.key === "Tab") {
+        const panel = this.gameCalloutBar.querySelector(".callout-sheet-panel");
+        const focusable = panel?.querySelectorAll(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        );
+        if (!focusable?.length) {
+          e.preventDefault();
+          panel?.focus();
+          return;
+        }
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (e.shiftKey && (document.activeElement === first || !panel.contains(document.activeElement))) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && (document.activeElement === last || !panel.contains(document.activeElement))) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     });
     this.btnModalConfirmAction?.addEventListener("click", () => {
@@ -6084,12 +6109,21 @@ class GameController {
 
   setCalloutSheetOpen(isOpen) {
     if (!this.gameCalloutBar) return;
+    if (isOpen) this.calloutReturnFocus = document.activeElement;
     this.gameCalloutBar.classList.toggle("hidden", !isOpen);
     this.gameCalloutBar.classList.toggle("open", isOpen);
     this.gameCalloutBar.setAttribute("aria-hidden", String(!isOpen));
     this.btnOpenCallouts?.setAttribute("aria-expanded", String(isOpen));
-    if (isOpen) this.btnCloseCallouts?.focus({ preventScroll: true });
-    else this.btnOpenCallouts?.focus({ preventScroll: true });
+    document.body.classList.toggle("callout-sheet-open", isOpen);
+    if (isOpen) {
+      this.btnCloseCallouts?.focus({ preventScroll: true });
+    } else {
+      const returnTarget = this.calloutReturnFocus?.isConnected
+        ? this.calloutReturnFocus
+        : this.btnOpenCallouts;
+      returnTarget?.focus?.({ preventScroll: true });
+      this.calloutReturnFocus = null;
+    }
   }
 
   async sendCallout(calloutText) {
