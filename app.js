@@ -80,7 +80,7 @@ class DatabaseService {
             clearInterval(this.heartbeatInterval);
             this.heartbeatInterval = null;
           }
-          this.scheduleConnectionWarning("Server unavailable. Reconnecting...", 8000);
+          this.scheduleConnectionWarning("Server unavailable. Reconnecting...", 20000);
         }
       }, (error) => this.reportFirebaseError(error));
 
@@ -89,7 +89,7 @@ class DatabaseService {
       this.isFirebaseReady = false;
       this.isFirebaseConnected = false;
       console.warn("[Ta5mena] Firebase initialization error. Falling back to local multi-tab sync:", err);
-      this.scheduleConnectionWarning("Server unavailable. Online multiplayer may not work.", 8000);
+      this.scheduleConnectionWarning("Server unavailable. Online multiplayer may not work.", 20000);
       this.setupLocalFallback();
     }
   }
@@ -121,11 +121,9 @@ class DatabaseService {
 
   reportFirebaseError(error) {
     console.warn("[Ta5mena] Firebase request failed:", error);
-    // A request failure while transport is connected is not a server outage.
-    // Genuine disconnects are surfaced by .info/connected after a grace period.
-    if (!this.isFirebaseConnected) {
-      this.scheduleConnectionWarning("Server unavailable. Reconnecting...", 8000);
-    }
+    // Listener, transaction, and individual write failures can be transient
+    // (or path/permission-specific). Only the debounced .info/connected signal
+    // is allowed to raise the global connectivity banner.
   }
 
   serverNow() {
@@ -1272,25 +1270,55 @@ class GameController {
   // ==========================================================================
 
   switchView(viewName) {
-    this.currentView = viewName;
+    const requestedView = viewName === "game_over" ? "gameOver" : viewName;
+    const targetView = this.views[requestedView];
+    if (!targetView) {
+      console.warn("[Ta5mena] Unknown view:", viewName);
+      return;
+    }
+    this.currentView = requestedView;
 
-    // Use both the active class and the native hidden state so inactive
-    // sections cannot retain layout height on desktop or mobile.
+    // Use both the active class and native hidden state so inactive sections
+    // cannot retain layout height. Resolve aliases to the same canonical node.
     const viewElements = [...new Set(Object.values(this.views).filter(Boolean))];
     viewElements.forEach((element) => {
-      const isActive = element === this.views[viewName];
+      const isActive = element === targetView;
       element.classList.toggle("active", isActive);
       element.hidden = !isActive;
       element.setAttribute("aria-hidden", String(!isActive));
     });
+    if (requestedView === "gameOver") {
+      targetView.hidden = false;
+      targetView.classList.add("active");
+      targetView.style.display = "flex";
+      targetView.style.flex = "0 0 auto";
+    } else {
+      targetView.style.removeProperty("display");
+      targetView.style.removeProperty("flex");
+    }
 
-    if (viewName === "game") {
+    // Reset viewport and nested scroll positions after every route change;
+    // Safari can otherwise preserve a stale scroll offset between views.
+    const resetViewScroll = () => {
+      window.scrollTo(0, 0);
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+      if (document.scrollingElement) document.scrollingElement.scrollTop = 0;
+      document.querySelectorAll("#app-container, .view-section, .view-section *").forEach((element) => {
+        element.scrollTop = 0;
+        element.scrollLeft = 0;
+      });
+    };
+    resetViewScroll();
+    requestAnimationFrame(() => requestAnimationFrame(resetViewScroll));
+
+    if (requestedView === "game") {
       this.startTimerTicker();
     } else {
       this.stopTimerTicker();
     }
 
-    if (viewName === "gameOver") {
+    if (requestedView === "gameOver") {
       // Close game-only overlays and stop every timer UI update before layout.
       this.stopTimerTicker();
       this.hideTurnTimerUi();
@@ -1302,26 +1330,9 @@ class GameController {
       this.calloutReturnFocus = null;
       document.body.classList.remove("callout-sheet-open");
 
-      // Reset the viewport roots and every possible nested scroller. Repeat
-      // after the browser has applied the view switch and completed layout.
-      const resetGameOverScroll = () => {
-        window.scrollTo(0, 0);
-        document.documentElement.scrollTop = 0;
-        document.body.scrollTop = 0;
-        if (document.scrollingElement) document.scrollingElement.scrollTop = 0;
-        document.querySelectorAll("#app-container, .view-section, .view-section *").forEach((element) => {
-          element.scrollTop = 0;
-          element.scrollLeft = 0;
-        });
-      };
-      resetGameOverScroll();
-      requestAnimationFrame(() => {
-        resetGameOverScroll();
-        requestAnimationFrame(resetGameOverScroll);
-      });
     }
 
-    if (viewName === "home" || (!this.currentRoomCode && !this.isLocalMode)) {
+    if (requestedView === "home" || (!this.currentRoomCode && !this.isLocalMode)) {
       this.headerRoomStack?.classList.add("hidden");
       this.headerRoomTag?.classList.add("hidden");
       if (this.btnHeaderLeave) this.btnHeaderLeave.classList.add("hidden");
@@ -6001,14 +6012,18 @@ class GameController {
   }
 
   mountTurnTimerBars() {
-    // Move both progress bars out of transformed/clipping game panels.
-    // Fixed-position descendants of those panels can otherwise behave like
-    // absolutely positioned elements while the page scrolls.
+    // Reparent to body so no game panel, scroll container, or extension-added
+    // wrapper can become the containing block for a fixed viewport dock.
     [this.turnTimerBarWrapper, this.passiveTimerBarWrapper].forEach((bar) => {
       if (!bar) return;
       if (bar.parentElement !== document.body) document.body.appendChild(bar);
       bar.classList.add("turn-timer-bar-fixed", "hidden");
+      bar.style.removeProperty("transform");
     });
+    const room = this.isLocalMode ? this.localMatch : this.roomData;
+    if (room?.meta?.status !== "playing" || room?.game?.pausedAt || room?.meta?.isPaused) {
+      this.hideTurnTimerUi();
+    }
   }
 
   hideTurnTimerUi() {
