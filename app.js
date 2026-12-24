@@ -1273,10 +1273,16 @@ class GameController {
 
   switchView(viewName) {
     this.currentView = viewName;
-    Object.values(this.views).forEach(el => el?.classList?.remove("active"));
-    if (this.views[viewName]) {
-      this.views[viewName].classList.add("active");
-    }
+
+    // Use both the active class and the native hidden state so inactive
+    // sections cannot retain layout height on desktop or mobile.
+    const viewElements = [...new Set(Object.values(this.views).filter(Boolean))];
+    viewElements.forEach((element) => {
+      const isActive = element === this.views[viewName];
+      element.classList.toggle("active", isActive);
+      element.hidden = !isActive;
+      element.setAttribute("aria-hidden", String(!isActive));
+    });
 
     if (viewName === "game") {
       this.startTimerTicker();
@@ -1285,14 +1291,34 @@ class GameController {
     }
 
     if (viewName === "gameOver") {
+      // Close game-only overlays and stop every timer UI update before layout.
+      this.stopTimerTicker();
       this.hideTurnTimerUi();
-      document.querySelectorAll("#app-container, .view-section, .view-section *").forEach((element) => {
-        if (element.scrollTop) element.scrollTop = 0;
+      this.gameCalloutBar?.classList.remove("open");
+      this.gameCalloutBar?.classList.add("hidden");
+      this.gameCalloutBar?.setAttribute("aria-hidden", "true");
+      this.btnOpenCallouts?.setAttribute("aria-expanded", "false");
+      this.calloutStampContainer?.classList.add("hidden");
+      this.calloutReturnFocus = null;
+      document.body.classList.remove("callout-sheet-open");
+
+      // Reset the viewport roots and every possible nested scroller. Repeat
+      // after the browser has applied the view switch and completed layout.
+      const resetGameOverScroll = () => {
+        window.scrollTo(0, 0);
+        document.documentElement.scrollTop = 0;
+        document.body.scrollTop = 0;
+        if (document.scrollingElement) document.scrollingElement.scrollTop = 0;
+        document.querySelectorAll("#app-container, .view-section, .view-section *").forEach((element) => {
+          element.scrollTop = 0;
+          element.scrollLeft = 0;
+        });
+      };
+      resetGameOverScroll();
+      requestAnimationFrame(() => {
+        resetGameOverScroll();
+        requestAnimationFrame(resetGameOverScroll);
       });
-      if (document.scrollingElement) document.scrollingElement.scrollTop = 0;
-      document.body.scrollTop = 0;
-      window.scrollTo(0, 0);
-      requestAnimationFrame(() => window.scrollTo(0, 0));
     }
 
     if (viewName === "home" || (!this.currentRoomCode && !this.isLocalMode)) {
