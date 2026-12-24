@@ -1280,37 +1280,50 @@ class GameController {
 
     // Use both the active class and native hidden state so inactive sections
     // cannot retain layout height. Resolve aliases to the same canonical node.
-    const viewElements = [...new Set(Object.values(this.views).filter(Boolean))];
+    // Control every view section in the document, not just the cached
+    // navigation map. This prevents stale/legacy sections from retaining
+    // their layout height when a room transitions directly to Game Over.
+    const viewElements = [...document.querySelectorAll(".view-section")];
     viewElements.forEach((element) => {
       const isActive = element === targetView;
       element.classList.toggle("active", isActive);
       element.hidden = !isActive;
       element.setAttribute("aria-hidden", String(!isActive));
+      if (!isActive) {
+        element.style.removeProperty("display");
+        element.style.removeProperty("flex");
+        element.style.removeProperty("min-height");
+        element.style.removeProperty("height");
+        element.style.removeProperty("margin-top");
+        element.style.removeProperty("padding-top");
+      }
     });
-    if (requestedView === "gameOver") {
-      targetView.hidden = false;
-      targetView.classList.add("active");
-      targetView.style.display = "flex";
-      targetView.style.flex = "0 0 auto";
-    } else {
-      targetView.style.removeProperty("display");
-      targetView.style.removeProperty("flex");
-    }
+    targetView.hidden = false;
+    targetView.classList.add("active");
+    targetView.style.setProperty("display", "flex", "important");
+    targetView.style.setProperty("flex", "0 0 auto");
+    targetView.style.setProperty("min-height", "0");
+    targetView.style.setProperty("height", "auto");
 
     // Reset viewport and nested scroll positions after every route change;
     // Safari can otherwise preserve a stale scroll offset between views.
     const resetViewScroll = () => {
-      window.scrollTo(0, 0);
+      window.scrollTo({ top: 0, left: 0, behavior: "instant" });
       document.documentElement.scrollTop = 0;
       document.body.scrollTop = 0;
       if (document.scrollingElement) document.scrollingElement.scrollTop = 0;
-      document.querySelectorAll("#app-container, .view-section, .view-section *").forEach((element) => {
+      const appRoot = document.getElementById("app-container");
+      if (appRoot) appRoot.scrollTop = 0;
+      document.querySelectorAll(".view-section, .view-section *").forEach((element) => {
         element.scrollTop = 0;
         element.scrollLeft = 0;
       });
     };
     resetViewScroll();
-    requestAnimationFrame(() => requestAnimationFrame(resetViewScroll));
+    requestAnimationFrame(() => {
+      resetViewScroll();
+      requestAnimationFrame(resetViewScroll);
+    });
 
     if (requestedView === "game") {
       this.startTimerTicker();
