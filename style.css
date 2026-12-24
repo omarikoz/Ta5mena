@@ -4276,3 +4276,81 @@ body {
     margin-inline-start: 2px !important;
   }
 }
+
+
+/* Mobile last-player controls: a true vertical stack prevents the two
+   full-width actions from competing for the same narrow row. */
+@media (max-width: 640px) {
+  #host-last-standing-box {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+
+  #host-last-standing-box > .flex-between {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-start;
+    gap: 6px;
+    width: 100%;
+    min-width: 0;
+    margin-bottom: 0;
+  }
+
+  #host-last-standing-box > .flex-between > div,
+  #host-last-standing-box > .flex-between > span {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  #host-last-standing-box > .flex-between > span {
+    font-size: 10px !important;
+    line-height: 1.2;
+  }
+
+  #host-last-standing-box .host-last-standing-buttons {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 8px !important;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  #host-last-standing-box .host-last-standing-buttons > button {
+    display: flex !important;
+    flex: 0 0 auto !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    min-height: 48px !important;
+    height: auto !important;
+    padding: 10px 12px !important;
+    white-space: normal !important;
+    overflow-wrap: break-word !important;
+    word-break: normal !important;
+    text-align: center !important;
+    line-height: 1.25 !important;
+    box-sizing: border-box !important;
+  }
+
+  #host-last-standing-box #btn-toggle-auto-skip-last {
+    flex-wrap: wrap !important;
+    gap: 3px 5px !important;
+  }
+
+  #host-last-standing-box #auto-skip-last-status {
+    display: inline !important;
+    margin: 0 !important;
+    white-space: nowrap !important;
+  }
+}
