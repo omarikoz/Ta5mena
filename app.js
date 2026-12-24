@@ -1156,35 +1156,16 @@ class GameController {
     this.btnRestoreLastList?.addEventListener("click", () => this.restoreLastList());
     this.btnSubmitList?.addEventListener("click", () => this.handleSubmitSecretList());
 
-    // Game Phase Skip Turn (Immediate execution, bypass broken modals)
+    // Game Phase Skip Turn: one click handler per control. Avoid also
+    // firing on pointerdown/document delegation, which can skip multiple turns.
     const onHostSkip = (e) => {
       e.preventDefault();
       e.stopPropagation();
       this.hostSkipTurn();
     };
     this.btnHostSkipTurn?.addEventListener("click", onHostSkip);
-    this.btnHostSkipTurn?.addEventListener("pointerdown", onHostSkip);
     this.btnActiveSkipTurn?.addEventListener("click", onHostSkip);
-    this.btnActiveSkipTurn?.addEventListener("pointerdown", onHostSkip);
     this.btnTopHostSkipTurn?.addEventListener("click", onHostSkip);
-    this.btnTopHostSkipTurn?.addEventListener("pointerdown", onHostSkip);
-
-    document.addEventListener("click", (e) => {
-      const skipTrigger = e.target.closest("#btn-host-skip-turn, #btn-active-skip-turn, #btn-top-host-skip-turn");
-      if (skipTrigger) {
-        e.preventDefault();
-        e.stopPropagation();
-        this.hostSkipTurn();
-      }
-    });
-    document.addEventListener("pointerdown", (e) => {
-      const skipTrigger = e.target.closest("#btn-host-skip-turn, #btn-active-skip-turn, #btn-top-host-skip-turn");
-      if (skipTrigger) {
-        e.preventDefault();
-        e.stopPropagation();
-        this.hostSkipTurn();
-      }
-    });
 
     this.inputTurnGuess?.addEventListener("input", (e) => this.handleTurnGuessInput(e.target.value));
     this.inputTurnGuess?.addEventListener("keydown", (e) => {
@@ -5651,7 +5632,7 @@ class GameController {
       }
       this.podiumWinnerName.innerHTML = `
         <span class="winner-name-text">${this.escapeHtml(winner.name)}</span>
-        <span class="winner-stats-pill">${winner.points || 0} PTS • ${winnerGuessLabel}</span>
+        <span class="winner-stats-pill">${this.getPlayerFinalPoints(winner, lists)} PTS • ${winnerGuessLabel}</span>
         ${winnerAwardsHtml}
       `;
     } else {
@@ -5676,7 +5657,7 @@ class GameController {
         <span class="rank-pos">#${idx + 1}</span>
         <span class="player-label" title="${this.escapeHtml(p.name)}">${this.escapeHtml(p.name)} ${isYou ? '<span class="you-badge">(You)</span>' : ''} ${awardBadgesHtml}</span>
         <span class="score-value">
-          <span class="score-pts">${p.points || 0} PTS</span>
+          <span class="score-pts">${this.getPlayerFinalPoints(p, lists)} PTS</span>
           <span class="score-sep">•</span>
           <span class="score-guesses">${guessLabel}</span>
         </span>
