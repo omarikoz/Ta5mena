@@ -903,6 +903,7 @@ class GameController {
     this.lobbyTimerOptions = document.querySelectorAll("#lobby-timer-options-grid .btn-timer-option");
     this.localTimerOptions = document.querySelectorAll("#local-timer-options-grid .btn-timer-option");
     this.turnTimerBadgeNote = document.getElementById("turn-timer-badge-note");
+    this.mountTurnTimerBars();
 
     // Host Last Standing Controls & Pass Banner
     this.hostLastStandingBox = document.getElementById("host-last-standing-box");
@@ -5930,6 +5931,17 @@ class GameController {
     });
   }
 
+  mountTurnTimerBars() {
+    // Move both progress bars out of transformed/clipping game panels.
+    // Fixed-position descendants of those panels can otherwise behave like
+    // absolutely positioned elements while the page scrolls.
+    [this.turnTimerBarWrapper, this.passiveTimerBarWrapper].forEach((bar) => {
+      if (!bar) return;
+      if (bar.parentElement !== document.body) document.body.appendChild(bar);
+      bar.classList.add("turn-timer-bar-fixed", "hidden");
+    });
+  }
+
   renderTurnTimer(room) {
     const timerSec = (room && room.meta) ? (Number(room.meta.turnTimer) || 0) : 0;
     const isGameActive = (room && room.meta && room.meta.status === "playing");
@@ -5944,9 +5956,8 @@ class GameController {
     }
 
     this.turnTimerBadge?.classList.remove("hidden");
-    this.turnTimerBarWrapper?.classList.remove("hidden");
     this.passiveTimerBadge?.classList.remove("hidden");
-    this.passiveTimerBarWrapper?.classList.remove("hidden");
+    // Keep both wrappers hidden until the current, unpaused turn is confirmed.
 
     // Check if game is paused or waiting on a verification popup
     const isModalOpen = (
@@ -5958,6 +5969,8 @@ class GameController {
       this.modalPauseOverlay?.classList.contains("open")
     );
     if (room.meta?.isPaused) {
+      this.turnTimerBarWrapper?.classList.add("hidden");
+      this.passiveTimerBarWrapper?.classList.add("hidden");
       return;
     }
 
@@ -5979,6 +5992,11 @@ class GameController {
     const elapsedMs = Math.max(0, clockEnd - turnStartedAt - (Number(room.game?.totalPausedMs) || 0) - this.timerLocalPausedMs - activeLocalPause);
     const elapsedSec = elapsedMs / 1000;
     const remainingSec = Math.max(0, Math.ceil(timerSec - elapsedSec));
+
+    const isCurrentPlayerTurn = this.isLocalMode || room.game?.activePlayerId === this.myPlayerId;
+    const progressIsActive = !isModalOpen && !room.meta?.isPaused && !room.game?.pausedAt && remainingSec > 0;
+    this.turnTimerBarWrapper?.classList.toggle("hidden", !(progressIsActive && isCurrentPlayerTurn));
+    this.passiveTimerBarWrapper?.classList.toggle("hidden", !(progressIsActive && !isCurrentPlayerTurn));
 
     const mins = Math.floor(remainingSec / 60);
     const secs = remainingSec % 60;
