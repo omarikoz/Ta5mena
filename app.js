@@ -609,6 +609,7 @@ class GameController {
     this.lastTickSecond = null;
     this.isHandlingTimeout = false;
     this.timerTickInterval = null;
+    this.livenessInterval = null;
 
     // Tactical Callout state
     this.lastCalloutTime = 0;
@@ -1769,7 +1770,8 @@ class GameController {
   }
 
   startLivenessCheck() {
-    setInterval(async () => {
+    if (this.livenessInterval) clearInterval(this.livenessInterval);
+    this.livenessInterval = setInterval(async () => {
       if (!this.currentRoomCode || !this.roomData) return;
       await this.handleHostGraceTimeout();
       this.checkGamePauseState(this.roomData);
