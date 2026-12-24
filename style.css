@@ -4354,3 +4354,68 @@ body {
     white-space: nowrap !important;
   }
 }
+
+
+/* Stable Top-10 entry layout: live suggestions and status badges must not
+   change the browser's scroll anchor while a player is entering their list. */
+#view-entry,
+#view-entry > .card,
+#entry-slots-container,
+#entry-slots-container .slot-row,
+#entry-slots-container .slot-input-wrapper {
+  overflow-anchor: none;
+}
+
+#view-entry {
+  overscroll-behavior-y: auto;
+}
+
+#entry-slots-container {
+  align-content: start;
+  min-height: 0;
+}
+
+#entry-slots-container .slot-row {
+  min-height: 54px;
+  contain: layout style;
+}
+
+#entry-slots-container .slot-input-wrapper {
+  min-height: 40px;
+}
+
+#entry-slots-container .autocomplete-dropdown {
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+}
+
+#entry-error-banner {
+  min-height: 0;
+  box-sizing: border-box;
+}
+
+#entry-error-banner.hidden {
+  display: none !important;
+}
+
+#entry-waiting-card,
+#entry-status-roster,
+#entry-locked-count {
+  overflow-anchor: none;
+}
+
+@media (max-width: 640px) {
+  #view-entry {
+    scroll-margin-top: 8px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  #entry-slots-container .slot-row {
+    min-height: 58px;
+  }
+
+  #entry-slots-container input {
+    min-height: 42px;
+    font-size: 16px; /* prevents iOS Safari focus zoom/layout churn */
+  }
+}
