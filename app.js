@@ -5530,7 +5530,7 @@ class GameController {
         const slot = list[rank];
         if (!slot?.revealed) continue;
         const guessedByIdMatches = slot.guessedById && playerId && slot.guessedById === playerId;
-        const guessedByNameMatches = !slot.guessedById && slot.guessedBy &&
+        const guessedByNameMatches = slot.guessedBy &&
           slot.guessedBy.trim().toLowerCase() === playerName;
         if (guessedByIdMatches || guessedByNameMatches) {
           pointsFromRevealedSlots += Number(slot.points) || rank;
