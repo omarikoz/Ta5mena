@@ -1312,14 +1312,6 @@ class GameController {
     // every snapshot yanks the page back to the top on mobile Safari.
     if (isActualViewTransition) {
       const resetViewScroll = () => {
-        // Do not steal scroll from a focused editor/input even if a transition
-        // is triggered by a concurrent snapshot.
-        const active = document.activeElement;
-        const editing = active && (
-          active.matches("input, textarea, select, [contenteditable='true']") ||
-          active.isContentEditable
-        );
-        if (editing && requestedView === previousView) return;
         window.scrollTo({ top: 0, left: 0, behavior: "instant" });
         document.documentElement.scrollTop = 0;
         document.body.scrollTop = 0;
