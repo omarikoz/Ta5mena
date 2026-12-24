@@ -955,7 +955,6 @@ class GameController {
     // Navigation / Alerts & Floating Live Event Toast
     const onDismissToast = () => this.hideAlert();
     this.btnCloseAlert?.addEventListener("click", onDismissToast);
-    this.btnCloseAlert?.addEventListener("pointerdown", onDismissToast);
 
     // Reusable Confirmation Modal
     this.btnModalCancel?.addEventListener("click", () => this.closeConfirmModal());
@@ -1006,37 +1005,20 @@ class GameController {
       }
     });
 
-    // Immediate Leave handlers (pointerdown and mousedown to beat re-renders and mouse selection)
+    // One delegated click handler covers every leave control without firing
+    // the same leave operation on pointerdown, mousedown, and click.
     const handleImmediateLeave = (e) => {
       const leaveTrigger = e.target.closest("#btn-header-leave, #btn-leave-room, #btn-pause-leave-room, #btn-return-home");
-      if (leaveTrigger) {
-        e.preventDefault();
-        e.stopPropagation();
-        if (this.isLocalMode) {
-          this.handleLocalLeave();
-        } else {
-          this.executeLeaveRoom();
-        }
+      if (!leaveTrigger) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (this.isLocalMode) {
+        this.handleLocalLeave();
+      } else {
+        this.executeLeaveRoom();
       }
     };
-    document.addEventListener("pointerdown", handleImmediateLeave, { capture: true });
-    document.addEventListener("mousedown", handleImmediateLeave, { capture: true });
     document.addEventListener("click", handleImmediateLeave, { capture: true });
-
-    if (this.btnHeaderLeave) {
-      const onHeaderLeaveClick = (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        if (this.isLocalMode) {
-          this.handleLocalLeave();
-        } else {
-          this.executeLeaveRoom();
-        }
-      };
-      this.btnHeaderLeave?.addEventListener("pointerdown", onHeaderLeaveClick);
-      this.btnHeaderLeave?.addEventListener("mousedown", onHeaderLeaveClick);
-      this.btnHeaderLeave?.addEventListener("click", onHeaderLeaveClick);
-    }
 
     // Window navigation sync
     window.addEventListener("hashchange", () => {
