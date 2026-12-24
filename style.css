@@ -4061,3 +4061,35 @@ body.callout-sheet-open {
     white-space: nowrap;
   }
 }
+
+
+/* iOS Safari: keep the timer dock tied to the viewport, not page scroll. */
+@media (max-width: 640px) {
+  /* The timer wrappers are reparented to body by mountTurnTimerBars(). Keep
+     root ancestors from creating a transformed/contained fixed-position scope. */
+  html,
+  body {
+    transform: none !important;
+    filter: none !important;
+    perspective: none !important;
+    contain: none !important;
+    overflow-y: visible !important;
+  }
+
+  #view-game {
+    padding-bottom: calc(56px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  .turn-timer-bar-wrapper.turn-timer-bar-fixed {
+    position: fixed !important;
+    top: auto !important;
+    bottom: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    width: auto !important;
+    height: calc(4px + env(safe-area-inset-bottom, 0px)) !important;
+    padding-bottom: env(safe-area-inset-bottom, 0px) !important;
+    box-sizing: border-box !important;
+    z-index: 9998 !important;
+  }
+}
