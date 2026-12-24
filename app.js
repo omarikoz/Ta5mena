@@ -1276,6 +1276,8 @@ class GameController {
       console.warn("[Ta5mena] Unknown view:", viewName);
       return;
     }
+    const previousView = this.currentView;
+    const isActualViewTransition = previousView !== requestedView;
     this.currentView = requestedView;
 
     // Use both the active class and native hidden state so inactive sections
@@ -1305,25 +1307,30 @@ class GameController {
     targetView.style.setProperty("min-height", "0");
     targetView.style.setProperty("height", "auto");
 
-    // Reset viewport and nested scroll positions after every route change;
-    // Safari can otherwise preserve a stale scroll offset between views.
-    const resetViewScroll = () => {
-      window.scrollTo({ top: 0, left: 0, behavior: "instant" });
-      document.documentElement.scrollTop = 0;
-      document.body.scrollTop = 0;
-      if (document.scrollingElement) document.scrollingElement.scrollTop = 0;
-      const appRoot = document.getElementById("app-container");
-      if (appRoot) appRoot.scrollTop = 0;
-      document.querySelectorAll(".view-section, .view-section *").forEach((element) => {
-        element.scrollTop = 0;
-        element.scrollLeft = 0;
-      });
-    };
-    resetViewScroll();
-    requestAnimationFrame(() => {
+    // Scroll only when the visible screen actually changes. RTDB snapshots
+    // call routeRoomState repeatedly while a player types; resetting here on
+    // every snapshot yanks the page back to the top on mobile Safari.
+    if (isActualViewTransition) {
+      const resetViewScroll = () => {
+        // Do not steal scroll from a focused editor/input even if a transition
+        // is triggered by a concurrent snapshot.
+        const active = document.activeElement;
+        const editing = active && (
+          active.matches("input, textarea, select, [contenteditable='true']") ||
+          active.isContentEditable
+        );
+        if (editing && requestedView === previousView) return;
+        window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+        document.documentElement.scrollTop = 0;
+        document.body.scrollTop = 0;
+        if (document.scrollingElement) document.scrollingElement.scrollTop = 0;
+        const appRoot = document.getElementById("app-container");
+        if (appRoot) appRoot.scrollTop = 0;
+        targetView.scrollTop = 0;
+      };
       resetViewScroll();
       requestAnimationFrame(resetViewScroll);
-    });
+    }
 
     if (requestedView === "game") {
       this.startTimerTicker();
@@ -3859,6 +3866,9 @@ class GameController {
 
       const input = row.querySelector(`#entry-slot-input-${rank}`);
       const dropdown = row.querySelector(`#autocomplete-slot-${rank}`);
+      input.setAttribute("autocapitalize", "off");
+      input.setAttribute("spellcheck", "false");
+      input.setAttribute("enterkeyhint", rank === 10 ? "done" : "next");
       input.addEventListener("input", () => {
         this.backupSecretList();
         this.checkEmptySlotsCount();
