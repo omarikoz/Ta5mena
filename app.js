@@ -36,6 +36,9 @@ class DatabaseService {
     this.fbDb = null;
     this.connectionStatus = "Connecting to game server...";
     this.serverTimeOffset = 0;
+    this.isFirebaseConnected = false;
+    this.connectionWarningTimeout = null;
+    this.serverTimeOffsetUnsubscribe = null;
     this.listeners = new Map();
     this.broadcastChannel = null;
 
@@ -49,44 +52,44 @@ class DatabaseService {
       const { initializeApp, getApps, getApp } = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js");
       const { getAuth, signInAnonymously } = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js");
       const { getDatabase, ref, onValue } = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js");
-      
+
       const app = getApps().length === 0 ? initializeApp(this.activeConfig) : getApp();
       const auth = getAuth(app);
       if (!auth.currentUser) await signInAnonymously(auth);
       if (!auth.currentUser) throw new Error("Anonymous sign-in did not produce a user.");
 
       this.fbDb = getDatabase(app, this.activeConfig.databaseURL);
-      onValue(ref(this.fbDb, ".info/serverTimeOffset"), (snapshot) => {
+      this.serverTimeOffsetUnsubscribe = onValue(ref(this.fbDb, ".info/serverTimeOffset"), (snapshot) => {
         this.serverTimeOffset = Number(snapshot.val()) || 0;
-      });
-      await new Promise((resolve, reject) => {
-        let connected = false;
-        const timeout = setTimeout(() => {
-          if (!connected) reject(new Error("Timed out waiting for the game server."));
-        }, 10000);
-        this.connectionUnsubscribe = onValue(ref(this.fbDb, ".info/connected"), (snapshot) => {
-          connected = snapshot.val() === true;
-          if (connected) {
-            clearTimeout(timeout);
-            this.isFirebaseReady = true;
-            this.setConnectionStatus("Connected to game server.", true);
-            resolve();
-          } else if (this.isFirebaseReady) {
-            if (this.heartbeatInterval) {
-              clearInterval(this.heartbeatInterval);
-              this.heartbeatInterval = null;
-            }
-            this.setConnectionStatus("Server unavailable. Reconnecting...", false);
+      }, (error) => this.reportFirebaseError(error));
+
+      // SDK/auth readiness is distinct from transport connectivity. Firebase
+      // can initialize successfully while .info/connected is initially false.
+      this.isFirebaseReady = true;
+      this.connectionUnsubscribe = onValue(ref(this.fbDb, ".info/connected"), (snapshot) => {
+        this.isFirebaseConnected = snapshot.val() === true;
+        if (this.isFirebaseConnected) {
+          if (this.heartbeatInterval) {
+            clearInterval(this.heartbeatInterval);
+            this.heartbeatInterval = null;
           }
-        }, (error) => {
-          clearTimeout(timeout);
-          reject(error);
-        });
-      });
-      console.log("[Ta5mena] Connected to Firebase Realtime Database:", this.activeConfig.databaseURL);
+          this.clearConnectionWarning();
+          this.setConnectionStatus("Connected to game server.", true);
+        } else {
+          if (this.heartbeatInterval) {
+            clearInterval(this.heartbeatInterval);
+            this.heartbeatInterval = null;
+          }
+          this.scheduleConnectionWarning("Server unavailable. Reconnecting...", 8000);
+        }
+      }, (error) => this.reportFirebaseError(error));
+
+      console.log("[Ta5mena] Firebase initialized:", this.activeConfig.databaseURL);
     } catch (err) {
+      this.isFirebaseReady = false;
+      this.isFirebaseConnected = false;
       console.warn("[Ta5mena] Firebase initialization error. Falling back to local multi-tab sync:", err);
-      this.setConnectionStatus("Server unavailable. Online multiplayer may not work.", false);
+      this.scheduleConnectionWarning("Server unavailable. Online multiplayer may not work.", 8000);
       this.setupLocalFallback();
     }
   }
@@ -98,11 +101,31 @@ class DatabaseService {
       banner.textContent = message;
       banner.classList.toggle("hidden", available);
     }
+    if (available) this.clearConnectionWarning();
+  }
+
+  clearConnectionWarning() {
+    if (this.connectionWarningTimeout) {
+      clearTimeout(this.connectionWarningTimeout);
+      this.connectionWarningTimeout = null;
+    }
+  }
+
+  scheduleConnectionWarning(message, delayMs = 8000) {
+    if (this.isFirebaseConnected || this.connectionWarningTimeout) return;
+    this.connectionWarningTimeout = setTimeout(() => {
+      this.connectionWarningTimeout = null;
+      if (!this.isFirebaseConnected) this.setConnectionStatus(message, false);
+    }, delayMs);
   }
 
   reportFirebaseError(error) {
-    this.setConnectionStatus("Server unavailable. Check your connection and Firebase setup.", false);
     console.warn("[Ta5mena] Firebase request failed:", error);
+    // A request failure while transport is connected is not a server outage.
+    // Genuine disconnects are surfaced by .info/connected after a grace period.
+    if (!this.isFirebaseConnected) {
+      this.scheduleConnectionWarning("Server unavailable. Reconnecting...", 8000);
+    }
   }
 
   serverNow() {
@@ -149,15 +172,17 @@ class DatabaseService {
               if (this.heartbeatInterval) clearInterval(this.heartbeatInterval);
               this.heartbeatInterval = setInterval(() => {
                 update(playerRef, { lastSeenAt: serverTimestamp() }).catch((error) => {
-                  this.setConnectionStatus("Server unavailable. Reconnecting...", false);
+                  this.reportFirebaseError(error);
                   console.warn("[Ta5mena] Heartbeat write failed:", error);
                 });
               }, 12000);
             } catch (error) {
               this.reportFirebaseError(error);
-              this.setConnectionStatus("Server unavailable. Reconnecting...", false);
               console.warn("[Ta5mena] Connection tracking error:", error);
             }
+          } else if (this.heartbeatInterval) {
+            clearInterval(this.heartbeatInterval);
+            this.heartbeatInterval = null;
           }
         }, (error) => this.reportFirebaseError(error));
       } catch (err) {
@@ -636,7 +661,6 @@ class GameController {
     this.bindEvents();
     this.initAppRouting();
     this.startLivenessCheck();
-    this.startTimerTicker();
   }
 
   cacheDomElements() {
@@ -1290,6 +1314,23 @@ class GameController {
       this.views[viewName].classList.add("active");
     }
 
+    if (viewName === "game") {
+      this.startTimerTicker();
+    } else {
+      this.stopTimerTicker();
+    }
+
+    if (viewName === "gameOver") {
+      this.hideTurnTimerUi();
+      document.querySelectorAll("#app-container, .view-section, .view-section *").forEach((element) => {
+        if (element.scrollTop) element.scrollTop = 0;
+      });
+      if (document.scrollingElement) document.scrollingElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+      window.scrollTo(0, 0);
+      requestAnimationFrame(() => window.scrollTo(0, 0));
+    }
+
     if (viewName === "home" || (!this.currentRoomCode && !this.isLocalMode)) {
       this.headerRoomStack?.classList.add("hidden");
       this.headerRoomTag?.classList.add("hidden");
@@ -1831,22 +1872,25 @@ class GameController {
   }
 
   startTimerTicker() {
-    if (this.timerTickInterval) clearInterval(this.timerTickInterval);
+    if (this.timerTickInterval) return;
     this.timerTickInterval = setInterval(() => {
       this.updateCalloutCooldownUi();
-      const isGameActive = (this.currentView === "game") || (this.views.game && this.views.game.classList.contains("active"));
-      if (isGameActive) {
-        const room = this.isLocalMode ? this.localMatch : this.roomData;
-        if (room && room.meta?.status === "playing") {
-          this.renderTurnTimer(room);
-        }
+      const room = this.isLocalMode ? this.localMatch : this.roomData;
+      if (this.currentView === "game" && room?.meta?.status === "playing" && !room.game?.pausedAt) {
+        this.renderTurnTimer(room);
+      } else if (room?.meta?.status !== "playing" || room?.game?.pausedAt) {
+        this.hideTurnTimerUi();
       }
     }, 200);
   }
 
-  // ==========================================================================
-  // ROOM CREATION & JOINING
-  // ==========================================================================
+  stopTimerTicker() {
+    if (this.timerTickInterval) {
+      clearInterval(this.timerTickInterval);
+      this.timerTickInterval = null;
+    }
+    this.hideTurnTimerUi();
+  }
 
   getRoomHostId(room = this.roomData) {
     if (!room) return null;
@@ -2289,7 +2333,7 @@ class GameController {
     const unsubscribe = await db.listen(`rooms/${roomCode}`, async (room, error) => {
       if (generation !== this.roomSubscriptionGeneration) return;
       if (error) {
-        db.setConnectionStatus("Server unavailable. Check your connection and try again.", false);
+        db.reportFirebaseError(error);
         return;
       }
       if (!room) {
@@ -5509,6 +5553,29 @@ class GameController {
     }
   }
 
+  getPlayerFinalPoints(player, lists = {}) {
+    if (!player) return 0;
+    const playerId = player.id;
+    const playerName = (player.name || "").trim().toLowerCase();
+    let pointsFromRevealedSlots = 0;
+
+    Object.values(lists || {}).forEach((list) => {
+      if (!list || typeof list !== "object") return;
+      for (let rank = 1; rank <= 10; rank++) {
+        const slot = list[rank];
+        if (!slot?.revealed) continue;
+        const guessedByIdMatches = slot.guessedById && playerId && slot.guessedById === playerId;
+        const guessedByNameMatches = !slot.guessedById && slot.guessedBy &&
+          slot.guessedBy.trim().toLowerCase() === playerName;
+        if (guessedByIdMatches || guessedByNameMatches) {
+          pointsFromRevealedSlots += Number(slot.points) || rank;
+        }
+      }
+    });
+
+    return Math.max(Number(player.points) || 0, pointsFromRevealedSlots);
+  }
+
   getPlayerCorrectGuesses(player, lists = {}) {
     if (!player) return 0;
     const playerId = player.id;
@@ -5537,15 +5604,26 @@ class GameController {
   }
 
   renderGameOver(room) {
+    this.stopTimerTicker();
+    this.hideTurnTimerUi();
+
     const lists = room.lists || {};
-    const players = Object.values(room.players || {}).filter(p => !p.left);
+    // Include everyone who participated, including players who left before
+    // the match ended. Normalize IDs from object keys for legacy room records.
+    const players = Object.entries(room.players || {})
+      .filter(([, player]) => player && typeof player === "object")
+      .map(([id, player]) => ({ ...player, id: player.id || id }));
+    const normalizedRoom = {
+      ...room,
+      players: Object.fromEntries(players.map((player) => [player.id, player]))
+    };
 
     // Sort players by:
     // 1. Total points (descending)
     // 2. Total correct guesses (descending as tiebreaker)
     players.sort((a, b) => {
-      const ptsA = Number(a.points) || 0;
-      const ptsB = Number(b.points) || 0;
+      const ptsA = this.getPlayerFinalPoints(a, lists);
+      const ptsB = this.getPlayerFinalPoints(b, lists);
       if (ptsB !== ptsA) {
         return ptsB - ptsA;
       }
@@ -5558,7 +5636,7 @@ class GameController {
     });
 
     const winner = players[0];
-    const awards = this.calculatePostGameAwards(room);
+    const awards = this.calculatePostGameAwards(normalizedRoom);
     this.renderPodiumAwards(awards);
 
     if (winner) {
@@ -5942,16 +6020,21 @@ class GameController {
     });
   }
 
-  renderTurnTimer(room) {
-    const timerSec = (room && room.meta) ? (Number(room.meta.turnTimer) || 0) : 0;
-    const isGameActive = (room && room.meta && room.meta.status === "playing");
+  hideTurnTimerUi() {
+    this.turnTimerBadge?.classList.add("hidden");
+    this.passiveTimerBadge?.classList.add("hidden");
+    this.turnTimerBarWrapper?.classList.add("hidden");
+    this.passiveTimerBarWrapper?.classList.add("hidden");
+    if (this.turnTimerProgressBar) this.turnTimerProgressBar.style.width = "0%";
+    if (this.passiveTimerProgressBar) this.passiveTimerProgressBar.style.width = "0%";
+    this.lastTickSecond = null;
+    this.isHandlingTimeout = false;
+  }
 
-    if (timerSec <= 0 || !isGameActive) {
-      this.turnTimerBadge?.classList.add("hidden");
-      this.turnTimerBarWrapper?.classList.add("hidden");
-      this.passiveTimerBadge?.classList.add("hidden");
-      this.passiveTimerBarWrapper?.classList.add("hidden");
-      this.lastTickSecond = null;
+  renderTurnTimer(room) {
+    const timerSec = Number(room?.meta?.turnTimer) || 0;
+    if (room?.meta?.status !== "playing" || room?.game?.pausedAt || room?.meta?.isPaused || timerSec <= 0) {
+      this.hideTurnTimerUi();
       return;
     }
 
@@ -5968,9 +6051,8 @@ class GameController {
       this.modalPrivacyCurtain?.classList.contains("open") ||
       this.modalPauseOverlay?.classList.contains("open")
     );
-    if (room.meta?.isPaused) {
-      this.turnTimerBarWrapper?.classList.add("hidden");
-      this.passiveTimerBarWrapper?.classList.add("hidden");
+    if (room.meta?.isPaused || room.game?.pausedAt) {
+      this.hideTurnTimerUi();
       return;
     }
 
