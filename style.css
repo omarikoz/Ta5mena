@@ -41,7 +41,8 @@ html, body {
   position: relative;
   box-sizing: border-box;
   width: 100%;
-  height: 100%;
+  height: auto;
+  min-height: 100%;
   background-color: var(--bg-main);
   color: var(--text-primary);
   font-family: var(--font-sans);
@@ -54,6 +55,7 @@ html, body {
 body {
   min-height: 100vh;
   min-height: 100dvh;
+  height: auto;
   display: flex;
   flex-direction: column;
 }
@@ -290,9 +292,13 @@ input::placeholder {
    APP CONTAINER & HEADER
    ============================================================================ */
 
-#app-container {
+#app-container,
+#app-container[bis_skin_checked] {
   display: flex;
+  flex: 0 0 auto;
   flex-direction: column;
+  justify-content: flex-start;
+  align-items: stretch;
   min-height: 100vh;
   min-height: 100dvh;
   max-width: var(--max-w);
@@ -4114,5 +4120,49 @@ body.callout-sheet-open {
     padding-bottom: env(safe-area-inset-bottom, 0px) !important;
     box-sizing: border-box !important;
     z-index: 9998 !important;
+  }
+}
+
+
+/* Final layout guard: the results view must begin immediately after the shared
+   header, independent of injected DOM-inspection attributes or old scroll state. */
+#view-game-over.active:not([hidden]) {
+  display: flex !important;
+  flex: 0 0 auto !important;
+  flex-grow: 0 !important;
+  min-height: 0 !important;
+  height: auto !important;
+  margin-block: 0 !important;
+  padding-block-start: 0 !important;
+  align-self: stretch !important;
+  justify-content: flex-start !important;
+}
+
+/* Keep the viewport dock fixed to the actual mobile viewport bottom. */
+@media (max-width: 640px) {
+  html, body, #app-container {
+    transform: none !important;
+    filter: none !important;
+    perspective: none !important;
+    contain: none !important;
+  }
+
+  #app-container[bis_skin_checked] {
+    flex: 0 0 auto !important;
+    justify-content: flex-start !important;
+  }
+
+  #view-game {
+    padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  .turn-timer-bar-wrapper.turn-timer-bar-fixed:not(.hidden) {
+    position: fixed !important;
+    inset: auto 0 0 0 !important;
+    width: 100% !important;
+    height: calc(4px + env(safe-area-inset-bottom, 0px)) !important;
+    padding: 0 0 env(safe-area-inset-bottom, 0px) !important;
+    margin: 0 !important;
+    z-index: 99999 !important;
   }
 }
