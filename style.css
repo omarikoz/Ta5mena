@@ -578,28 +578,6 @@ header.app-header {
   transform: scale(0.97);
 }
 
-.tap-copy-badge {
-  display: inline-block;
-  font-size: 10px;
-  font-family: var(--font-mono);
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  color: var(--text-secondary);
-  background-color: var(--bg-card);
-  border: 1px solid var(--border-subtle);
-  border-radius: 2px;
-  padding: 2px 6px;
-  margin-left: 8px;
-  vertical-align: middle;
-  pointer-events: none;
-  transition: all 0.12s ease;
-}
-
-.room-share-code:hover .tap-copy-badge {
-  color: var(--accent);
-  border-color: var(--accent);
-}
-
 .category-selection-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
