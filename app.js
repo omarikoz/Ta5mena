@@ -942,6 +942,10 @@ class GameController {
     this.btnOpenCallouts = document.getElementById("btn-open-callouts");
     this.btnCloseCallouts = document.getElementById("btn-close-callouts");
     this.btnCallouts = document.querySelectorAll(".btn-callout");
+    this.customCalloutForm = document.getElementById("custom-callout-form");
+    this.customCalloutInput = document.getElementById("custom-callout-input");
+    this.customCalloutCounter = document.getElementById("custom-callout-counter");
+    this.btnSendCustomCallout = document.getElementById("btn-send-custom-callout");
     this.calloutStampContainer = document.getElementById("callout-stamp-container");
     this.calloutCooldownBadge = document.getElementById("callout-cooldown-badge");
 
@@ -1256,13 +1260,19 @@ class GameController {
     this.btnHostEndMatchNow?.addEventListener("click", () => this.hostEndMatchNow());
 
     // Tactical Callouts
-    if (this.btnCallouts) {
-      this.btnCallouts.forEach(btn => {
-        if (btn) {
-          btn.addEventListener("click", () => this.sendCallout(btn.dataset.callout));
+    this.btnCallouts?.forEach(btn => btn?.addEventListener("click", () => this.sendCallout(btn.dataset.callout)));
+    this.customCalloutInput?.addEventListener("input", () => this.updateCustomCalloutCounter());
+    this.customCalloutForm?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const message = String(this.customCalloutInput?.value || "").trim().slice(0, 100);
+      if (!message) return;
+      this.sendCallout(message).then(sent => {
+        if (sent && this.customCalloutInput) {
+          this.customCalloutInput.value = "";
+          this.updateCustomCalloutCounter();
         }
       });
-    }
+    });
   }
 
   // ==========================================================================
@@ -5021,11 +5031,28 @@ class GameController {
       toPlayerId: targetPlayerId,
       toPlayerName: targetPlayer.name,
       guessText: guessText,
+      submittedAt: db.serverNow(),
       createdAt: Date.now()
     };
 
     await db.update(`rooms/${this.currentRoomCode}/game`, {
       confirmation: confirmationData
+    });
+  }
+
+  getTurnElapsedMs(game, submittedAt = null) {
+    const startedAt = Number(game?.turnStartedAt) || Number(submittedAt) || Date.now();
+    const endedAt = Number(submittedAt) || Date.now();
+    return Math.max(0, endedAt - startedAt - Math.max(0, Number(game?.totalPausedMs) || 0));
+  }
+
+  recordGuessAttempt(player, isCorrect, elapsedMs) {
+    if (!player) return;
+    if (!Array.isArray(player.guessAttempts)) player.guessAttempts = [];
+    player.guessAttempts.push({
+      correct: Boolean(isCorrect),
+      elapsedMs: Math.max(0, Math.round(Number(elapsedMs) || 0)),
+      timestamp: Date.now()
     });
   }
 
@@ -5050,6 +5077,8 @@ class GameController {
       }
       if (room.game.pausedAt) return;
 
+      const submittedAt = Number(expectedConfirmation?.submittedAt) || db.serverNow();
+      this.recordGuessAttempt(guesser, true, this.getTurnElapsedMs(room.game, submittedAt));
       slot.revealed = true;
       slot.guessedBy = guesser.name;
       slot.guessedById = guesserId;
@@ -5280,17 +5309,22 @@ class GameController {
         currentMissed.push(guessText);
       }
 
-      const updates = {
-        "game/lastAction": {
-          text: actionText,
-          type: "danger",
-          timestamp: Date.now()
-        },
-        "lastActivity": Date.now()
-      };
-      updates[`players/${targetId}/missedGuesses`] = currentMissed;
-
-      await db.update(`rooms/${this.currentRoomCode}`, updates);
+      await db.transaction(`rooms/${this.currentRoomCode}`, (current) => {
+        if (!current || current.meta?.status !== "playing") return;
+        const room = JSON.parse(JSON.stringify(current));
+        const guesser = room.players?.[guesserId];
+        const target = room.players?.[targetId];
+        if (!guesser || !target) return;
+        const missed = target.missedGuesses
+          ? (Array.isArray(target.missedGuesses) ? target.missedGuesses : Object.values(target.missedGuesses))
+          : [];
+        if (!missed.some(item => normalizeText(item) === normG)) missed.push(guessText);
+        target.missedGuesses = missed;
+        this.recordGuessAttempt(guesser, false, this.getTurnElapsedMs(room.game, Number(confirmation.submittedAt) || db.serverNow()));
+        room.game.lastAction = { text: actionText, type: "danger", timestamp: db.serverNow() };
+        room.lastActivity = db.serverNow();
+        return room;
+      });
     }
 
     if (confirmedRank === null) await this.advanceTurn();
@@ -5655,7 +5689,7 @@ class GameController {
 
     if (winner) {
       const winnerGuesses = this.getPlayerCorrectGuesses(winner, lists);
-      const winnerGuessLabel = winnerGuesses === 1 ? "1 GUESS" : `${winnerGuesses} GUESSES`;
+      const winnerGuessLabel = winnerGuesses === 1 ? "1 HIT" : `${winnerGuesses} HITS`;
       const winnerAwards = awards.filter(a => a.playerId === winner.id);
       let winnerAwardsHtml = "";
       if (winnerAwards.length > 0) {
@@ -5677,6 +5711,12 @@ class GameController {
     players.forEach((p, idx) => {
       const pGuesses = this.getPlayerCorrectGuesses(p, lists);
       const guessLabel = pGuesses === 1 ? "1 GUESS" : `${pGuesses} GUESSES`;
+      const timedAttempts = Array.isArray(p.guessAttempts)
+        ? p.guessAttempts.map(attempt => Number(attempt?.elapsedMs)).filter(value => Number.isFinite(value) && value >= 0)
+        : [];
+      const averageGuessTime = timedAttempts.length
+        ? ` • ${(timedAttempts.reduce((sum, value) => sum + value, 0) / timedAttempts.length / 1000).toFixed(1)}s avg`
+        : "";
       const isYou = (!this.isLocalMode && p.id === this.myPlayerId);
       const playerAwards = awards.filter(a => a.playerId === p.id);
       let awardBadgesHtml = "";
@@ -5692,7 +5732,8 @@ class GameController {
         <span class="score-value">
           <span class="score-pts">${this.getPlayerFinalPoints(p, lists)} PTS</span>
           <span class="score-sep">•</span>
-          <span class="score-guesses">${guessLabel}</span>
+          <span class="score-guesses">${pGuesses} hits</span>
+            <span class="score-average-time">${averageGuessTime}</span>
         </span>
       `;
       this.finalLeaderboardList.appendChild(row);
@@ -5793,155 +5834,81 @@ class GameController {
   // ==========================================================================
 
   calculatePostGameAwards(room) {
-    if (!room || !room.players || !room.lists) return [];
-    const players = Object.values(room.players);
+    if (!room?.players || !room?.lists) return [];
     const lists = room.lists || {};
-    if (players.length === 0) return [];
-
+    const players = Object.values(room.players).filter(player => player && !player.left);
+    if (!players.length) return [];
+    const stats = players.map(player => {
+      const hits = this.getPlayerCorrectGuesses(player, lists);
+      const attempts = Array.isArray(player.guessAttempts) ? player.guessAttempts : [];
+      const misses = attempts.filter(attempt => attempt && attempt.correct === false).length;
+      const totalGuesses = Math.max(attempts.length, hits);
+      const times = attempts.map(attempt => Number(attempt?.elapsedMs)).filter(value => Number.isFinite(value) && value >= 0);
+      const slotsCracked = Object.values(lists[player.id] || {}).filter(slot => slot?.revealed).length;
+      const incomingMisses = Array.isArray(player.missedGuesses) ? player.missedGuesses.length :
+        (player.missedGuesses && typeof player.missedGuesses === "object" ? Object.keys(player.missedGuesses).length : 0);
+      return {
+        id: player.id, name: player.name || "Player",
+        points: this.getPlayerFinalPoints(player, lists), hits, misses, totalGuesses,
+        accuracy: totalGuesses ? hits / totalGuesses : null,
+        timedAttempts: times.length,
+        avgMs: times.length ? times.reduce((sum, value) => sum + value, 0) / times.length : null,
+        slotsCracked, slotsSurvived: Math.max(0, 10 - slotsCracked),
+        incomingAttempts: slotsCracked + incomingMisses
+      };
+    });
     const awards = [];
-
-    const sniperSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="22" y1="12" x2="18" y2="12"/><line x1="6" y1="12" x2="2" y2="12"/><line x1="12" y1="6" x2="12" y2="2"/><line x1="12" y1="22" x2="12" y2="18"/></svg>`;
-    const fortressSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>`;
-    const scavengerSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>`;
-    const accurateSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>`;
-
-    // 1. THE SNIPER: player who guessed the most high-value (#8, #9, #10) slots
-    let maxSniper = 0;
-    let sniperWinner = null;
-    players.forEach(p => {
-      const pName = (p.name || "").trim().toLowerCase();
-      let sniperHits = 0;
-      Object.values(lists).forEach(list => {
-        if (!list) return;
-        for (let r = 8; r <= 10; r++) {
-          const slot = list[r];
-          if (!slot || !slot.revealed) continue;
-          if ((slot.guessedById && slot.guessedById === p.id) || (slot.guessedBy && slot.guessedBy.trim().toLowerCase() === pName)) {
-            sniperHits++;
-          }
-        }
-      });
-      if (sniperHits > maxSniper) {
-        maxSniper = sniperHits;
-        sniperWinner = p;
-      }
+    const add = (id, title, stat, metric, desc) => awards.push({
+      id, title, desc: desc || metric, playerId: stat.id, playerName: stat.name, metric,
+      svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12 2.5 2.5L16 9"/></svg>'
     });
+    const topBy = (eligible, key, direction = "max") => {
+      if (!eligible.length) return [];
+      const best = eligible.reduce((value, stat) => direction === "min" ? Math.min(value, stat[key]) : Math.max(value, stat[key]),
+        direction === "min" ? Infinity : -Infinity);
+      return eligible.filter(stat => stat[key] === best);
+    };
 
-    if (sniperWinner && maxSniper > 0) {
-      awards.push({
-        id: "sniper",
-        title: "THE SNIPER",
-        desc: `Guessed ${maxSniper} high-value slots (#8-#10)`,
-        playerId: sniperWinner.id,
-        playerName: sniperWinner.name,
-        metric: `${maxSniper} high-value hits (#8-#10)`,
-        svg: sniperSvg
-      });
+    // Champion: highest points; require at least one player to have played/scored.
+    const played = stats.filter(stat => stat.totalGuesses > 0 || stat.hits > 0);
+    if (played.length) {
+      const champion = topBy(played, "points")[0];
+      add("champion", "Champion", champion, `${champion.points} pts • ${champion.hits} hits`, "Highest final points");
     }
-
-    // 2. IRON FORTRESS: player whose list survived longest / fewest items guessed
-    let maxSurvived = -1;
-    let fortressWinner = null;
-    players.forEach(p => {
-      const pList = lists[p.id] || {};
-      let unrevealedCount = 0;
-      for (let r = 1; r <= 10; r++) {
-        if (!pList[r] || !pList[r].revealed) {
-          unrevealedCount++;
-        }
+    // Top Guesser: at least one correct guess.
+    topBy(stats.filter(stat => stat.hits > 0), "hits").forEach(stat =>
+      add("top-guesser", "Top Guesser", stat, `${stat.hits} hits`, "Most correct guesses"));
+    // Cold Streak: only players who attempted; omit ties and cases without a distinct low scorer.
+    const attempted = stats.filter(stat => stat.totalGuesses > 0);
+    if (attempted.length >= 2) {
+      const cold = topBy(attempted, "hits", "min");
+      if (cold.length === 1 && cold[0].hits < Math.max(...attempted.map(stat => stat.hits))) {
+        add("cold-streak", "Cold Streak", cold[0], `${cold[0].hits} hits • ${cold[0].misses} misses`, "Fewest correct guesses among players who took a turn");
       }
-      if (unrevealedCount > maxSurvived) {
-        maxSurvived = unrevealedCount;
-        fortressWinner = p;
-      }
-    });
-
-    if (fortressWinner) {
-      const metricText = maxSurvived > 0
-        ? `${maxSurvived}/10 slots survived unguessed`
-        : "List held out longest under pressure";
-      awards.push({
-        id: "fortress",
-        title: "IRON FORTRESS",
-        desc: "List survived longest against opponent guesses",
-        playerId: fortressWinner.id,
-        playerName: fortressWinner.name,
-        metric: metricText,
-        svg: fortressSvg
-      });
     }
-
-    // 3. THE SCAVENGER: player who guessed the most low-value (#1, #2, #3) slots
-    let maxScavenger = 0;
-    let scavengerWinner = null;
-    players.forEach(p => {
-      const pName = (p.name || "").trim().toLowerCase();
-      let scavengerHits = 0;
-      Object.values(lists).forEach(list => {
-        if (!list) return;
-        for (let r = 1; r <= 3; r++) {
-          const slot = list[r];
-          if (!slot || !slot.revealed) continue;
-          if ((slot.guessedById && slot.guessedById === p.id) || (slot.guessedBy && slot.guessedBy.trim().toLowerCase() === pName)) {
-            scavengerHits++;
-          }
-        }
-      });
-      if (scavengerHits > maxScavenger) {
-        maxScavenger = scavengerHits;
-        scavengerWinner = p;
-      }
-    });
-
-    if (scavengerWinner && maxScavenger > 0) {
-      awards.push({
-        id: "scavenger",
-        title: "THE SCAVENGER",
-        desc: `Guessed ${maxScavenger} low-value slots (#1-#3)`,
-        playerId: scavengerWinner.id,
-        playerName: scavengerWinner.name,
-        metric: `${maxScavenger} foundation hits (#1-#3)`,
-        svg: scavengerSvg
-      });
+    // Sharpshooter: minimum 3 recorded guesses.
+    topBy(stats.filter(stat => stat.totalGuesses >= 3 && stat.accuracy !== null), "accuracy").forEach(stat =>
+      add("sharpshooter", "Sharpshooter", stat, `${Math.round(stat.accuracy * 100)}% • ${stat.hits}/${stat.totalGuesses}`, "Highest accuracy with at least 3 guesses"));
+    // Wild Guesser: at least one recorded miss.
+    topBy(stats.filter(stat => stat.misses > 0), "misses").forEach(stat =>
+      add("wild-guesser", "Wild Guesser", stat, `${stat.misses} misses`, "Most incorrect guesses"));
+    // Speed: >=2 timed guesses per player and >=2 eligible players.
+    const speedEligible = stats.filter(stat => stat.timedAttempts >= 2 && stat.avgMs !== null);
+    if (speedEligible.length >= 2) {
+      const quickest = topBy(speedEligible, "avgMs", "min");
+      const slowest = topBy(speedEligible, "avgMs", "max");
+      if (quickest.length === 1) add("quickest-draw", "Quickest Draw", quickest[0], `${(quickest[0].avgMs / 1000).toFixed(1)}s avg`, "Fastest average active-turn guess time");
+      if (slowest.length === 1 && slowest[0].id !== quickest[0]?.id) add("overthinker", "Overthinker", slowest[0], `${(slowest[0].avgMs / 1000).toFixed(1)}s avg`, "Slowest average active-turn guess time");
     }
-
-    // 4. MOST ACCURATE: player with highest correct-guess-to-miss ratio
-    let bestRatio = -1;
-    let accurateWinner = null;
-    let accurateHits = 0;
-    let accurateAttempts = 0;
-
-    players.forEach(p => {
-      const correct = this.getPlayerCorrectGuesses(p, lists);
-      const misses = (p.missedGuesses && Array.isArray(p.missedGuesses)) ? p.missedGuesses.length : 0;
-      const total = correct + misses;
-      if (correct > 0 && total > 0) {
-        const ratio = correct / total;
-        if (ratio > bestRatio) {
-          bestRatio = ratio;
-          accurateWinner = p;
-          accurateHits = correct;
-          accurateAttempts = total;
-        }
-      }
-    });
-
-    if (accurateWinner && bestRatio > 0) {
-      const pct = Math.round(bestRatio * 100);
-      awards.push({
-        id: "accurate",
-        title: "MOST ACCURATE",
-        desc: `${pct}% accuracy ratio`,
-        playerId: accurateWinner.id,
-        playerName: accurateWinner.name,
-        metric: `${pct}% accuracy (${accurateHits}/${accurateAttempts} guesses)`,
-        svg: accurateSvg
-      });
-    }
-
+    // Hard to Read: at least one incoming hit or miss must target the player's list.
+    const defended = stats.filter(stat => stat.incomingAttempts > 0);
+    topBy(defended, "slotsSurvived").forEach(stat =>
+      add("hard-to-read", "Hard to Read", stat, `${stat.slotsSurvived}/10 survived`, "Most list slots remained unguessed"));
+    // Open Book: at least one slot on the player's list was revealed.
+    topBy(stats.filter(stat => stat.slotsCracked > 0), "slotsCracked").forEach(stat =>
+      add("open-book", "Open Book", stat, `${stat.slotsCracked}/10 cracked`, "Most of this player's list was guessed"));
     return awards;
   }
-
   renderPodiumAwards(awards) {
     if (!this.podiumAwardsContainer) return;
     this.podiumAwardsContainer.innerHTML = "";
@@ -6244,14 +6211,22 @@ class GameController {
     }
   }
 
+  updateCustomCalloutCounter() {
+    if (!this.customCalloutInput || !this.customCalloutCounter) return;
+    const value = String(this.customCalloutInput.value || "").slice(0, 100);
+    if (this.customCalloutInput.value !== value) this.customCalloutInput.value = value;
+    this.customCalloutCounter.textContent = `${value.length}/100`;
+  }
+
   async sendCallout(calloutText) {
-    if (!calloutText) return;
+    const cleanCallout = String(calloutText || "").trim().slice(0, 100);
+    if (!cleanCallout) return false;
     const now = Date.now();
     const cooldownMs = 6000;
     if (this.lastCalloutTime && (now - this.lastCalloutTime) < cooldownMs) {
       const remainingSec = Math.ceil((cooldownMs - (now - this.lastCalloutTime)) / 1000);
       this.showAlert(`Callout cooling down (${remainingSec}s remaining).`);
-      return;
+      return false;
     }
 
     this.lastCalloutTime = now;
@@ -6269,7 +6244,7 @@ class GameController {
     const payload = {
       senderId: this.myPlayerId || "local",
       senderName: senderName,
-      callout: calloutText.toUpperCase(),
+      callout: cleanCallout,
       timestamp: now
     };
 
@@ -6279,19 +6254,22 @@ class GameController {
         this.saveLocalMatch(this.localMatch);
       }
       this.displayCalloutStamp(senderName, payload.callout);
-      return;
+      return true;
     }
 
-    if (!this.currentRoomCode) return;
+    if (!this.currentRoomCode) return false;
     try {
       await db.set(`rooms/${this.currentRoomCode}/lastCallout`, payload);
+      return true;
     } catch (e) {
       console.error("Failed to broadcast callout:", e);
+      this.showAlert("Could not send callout. Please try again.");
+      return false;
     }
   }
 
   updateCalloutCooldownUi() {
-    if (!this.calloutCooldownBadge || !this.btnCallouts) return;
+    if (!this.calloutCooldownBadge) return;
     const now = Date.now();
     const cooldownMs = 6000;
     const elapsed = now - this.lastCalloutTime;
@@ -6299,38 +6277,37 @@ class GameController {
       const remainingSec = Math.ceil((cooldownMs - elapsed) / 1000);
       this.calloutCooldownBadge.style.display = "inline-block";
       this.calloutCooldownBadge.textContent = `${remainingSec}S`;
-      this.btnCallouts.forEach(btn => {
-        btn.disabled = true;
-      });
+      this.btnCallouts?.forEach(btn => { btn.disabled = true; });
+      if (this.btnSendCustomCallout) this.btnSendCustomCallout.disabled = true;
+      if (this.customCalloutInput) this.customCalloutInput.disabled = true;
     } else {
       this.calloutCooldownBadge.style.display = "none";
-      this.btnCallouts.forEach(btn => {
-        btn.disabled = false;
-      });
+      this.btnCallouts?.forEach(btn => { btn.disabled = false; });
+      if (this.btnSendCustomCallout) this.btnSendCustomCallout.disabled = false;
+      if (this.customCalloutInput) this.customCalloutInput.disabled = false;
     }
   }
 
   displayCalloutStamp(senderName, phrase) {
     if (!this.calloutStampContainer) return;
-    const cleanSender = this.escapeHtml(senderName || "PLAYER").toUpperCase();
-    const cleanPhrase = this.escapeHtml(phrase || "").toUpperCase();
-
     const stamp = document.createElement("div");
     stamp.className = "callout-stamp-badge";
-    stamp.innerHTML = `
-      <span class="callout-sender">${cleanSender}</span>
-      <span class="callout-sep">//</span>
-      <span class="callout-phrase">"${cleanPhrase}"</span>
-    `;
-
-    this.calloutStampContainer.innerHTML = "";
-    this.calloutStampContainer.appendChild(stamp);
+    const sender = document.createElement("span");
+    sender.className = "callout-sender";
+    sender.textContent = String(senderName || "PLAYER").slice(0, 40).toUpperCase();
+    const separator = document.createElement("span");
+    separator.className = "callout-sep";
+    separator.textContent = "//";
+    const message = document.createElement("span");
+    message.className = "callout-phrase";
+    message.textContent = `"${String(phrase || "").trim().slice(0, 100)}"`;
+    stamp.append(sender, separator, message);
+    this.calloutStampContainer.replaceChildren(stamp);
     this.calloutStampContainer.classList.remove("hidden");
-
     if (this.calloutStampTimeout) clearTimeout(this.calloutStampTimeout);
     this.calloutStampTimeout = setTimeout(() => {
       this.calloutStampContainer.classList.add("hidden");
-      this.calloutStampContainer.innerHTML = "";
+      this.calloutStampContainer.replaceChildren();
     }, 2500);
   }
 
@@ -6819,6 +6796,8 @@ class GameController {
     const pointsAwarded = slot.points;
     const newGuesserPoints = (guesserPlayer.points || 0) + pointsAwarded;
     const newGuesserGuesses = (guesserPlayer.correctGuesses || 0) + 1;
+    const submittedAt = Number(this.localPendingVerify?.submittedAt) || Date.now();
+    this.recordGuessAttempt(guesserPlayer, true, this.getTurnElapsedMs(this.localMatch.game, submittedAt));
 
     if (pointsAwarded >= 8) {
       this.soundEngine.playSniperCorrect();
@@ -6952,7 +6931,7 @@ class GameController {
   }
 
   showLocalVerifyChoiceModal(guessText, targetPlayerId, guesserPlayerId) {
-    this.localPendingVerify = { guessText, targetPlayerId, guesserPlayerId };
+    this.localPendingVerify = { guessText, targetPlayerId, guesserPlayerId, submittedAt: Date.now() };
     const targetPlayer = this.localMatch.players[targetPlayerId];
     const guesserPlayer = this.localMatch.players[guesserPlayerId];
     const targetList = this.localMatch.lists[targetPlayerId] || {};
@@ -7023,7 +7002,7 @@ class GameController {
   handleLocalVerifyWrong() {
     if (!this.localPendingVerify) return;
     this.soundEngine.playMiss();
-    const { guessText, targetPlayerId, guesserPlayerId } = this.localPendingVerify;
+    const { guessText, targetPlayerId, guesserPlayerId, submittedAt } = this.localPendingVerify;
     const targetPlayer = this.localMatch.players[targetPlayerId];
     const guesserPlayer = this.localMatch.players[guesserPlayerId];
 
@@ -7031,6 +7010,7 @@ class GameController {
       if (!targetPlayer.missedGuesses) targetPlayer.missedGuesses = [];
       targetPlayer.missedGuesses.push(guessText);
     }
+    this.recordGuessAttempt(guesserPlayer, false, this.getTurnElapsedMs(this.localMatch.game, submittedAt));
 
     this.closeLocalVerifyChoiceModal();
     this.closeLocalSecretTargetSlotsModal();
