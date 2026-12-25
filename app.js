@@ -6798,7 +6798,7 @@ class GameController {
     const newGuesserPoints = (guesserPlayer.points || 0) + pointsAwarded;
     const newGuesserGuesses = (guesserPlayer.correctGuesses || 0) + 1;
     const submittedAt = Number(this.localPendingVerify?.submittedAt) || Date.now();
-    this.recordGuessAttempt(guesserPlayer, true, Number(this.localPendingVerify?.elapsedMs) || Number(this.localPendingVerify?.elapsedMs) || this.getTurnElapsedMs(this.localMatch.game, submittedAt));
+    this.recordGuessAttempt(guesserPlayer, true, Number(this.localPendingVerify?.elapsedMs) || this.getTurnElapsedMs(this.localMatch.game, submittedAt));
 
     if (pointsAwarded >= 8) {
       this.soundEngine.playSniperCorrect();
@@ -7007,7 +7007,7 @@ class GameController {
   handleLocalVerifyWrong() {
     if (!this.localPendingVerify) return;
     this.soundEngine.playMiss();
-    const { guessText, targetPlayerId, guesserPlayerId, submittedAt } = this.localPendingVerify;
+    const { guessText, targetPlayerId, guesserPlayerId, submittedAt, elapsedMs } = this.localPendingVerify;
     const targetPlayer = this.localMatch.players[targetPlayerId];
     const guesserPlayer = this.localMatch.players[guesserPlayerId];
 
@@ -7015,7 +7015,7 @@ class GameController {
       if (!targetPlayer.missedGuesses) targetPlayer.missedGuesses = [];
       targetPlayer.missedGuesses.push(guessText);
     }
-    this.recordGuessAttempt(guesserPlayer, false, this.getTurnElapsedMs(this.localMatch.game, submittedAt));
+    this.recordGuessAttempt(guesserPlayer, false, Number(elapsedMs) || this.getTurnElapsedMs(this.localMatch.game, submittedAt));
 
     this.closeLocalVerifyChoiceModal();
     this.closeLocalSecretTargetSlotsModal();
