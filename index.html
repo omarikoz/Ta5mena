@@ -742,6 +742,14 @@
             <button type="button" class="btn btn-callout" data-callout="HURRY UP">HURRY UP</button>
             <button type="button" class="btn btn-callout" data-callout="TOO EASY">TOO EASY</button>
           </div>
+          <form id="custom-callout-form" class="custom-callout-form" autocomplete="off">
+            <label class="sr-only" for="custom-callout-input">Custom callout message</label>
+            <input id="custom-callout-input" class="custom-callout-input" type="text" maxlength="100"
+              inputmode="text" enterkeyhint="send" placeholder="Write a custom callout…"
+              aria-describedby="custom-callout-counter">
+            <span id="custom-callout-counter" class="custom-callout-counter" aria-live="polite">0/100</span>
+            <button id="btn-send-custom-callout" type="submit" class="btn btn-primary btn-send-custom-callout">Send</button>
+          </form>
         </section>
       </div>
 
