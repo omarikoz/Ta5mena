@@ -5851,7 +5851,8 @@ class GameController {
       return {
         id: player.id, name: player.name || "Player",
         points: this.getPlayerFinalPoints(player, lists), hits, misses, totalGuesses,
-        accuracy: totalGuesses ? hits / totalGuesses : null,
+        accuracy: attempts.length ? hits / attempts.length : null,
+        attemptCount: attempts.length,
         timedAttempts: times.length,
         avgMs: times.length ? times.reduce((sum, value) => sum + value, 0) / times.length : null,
         slotsCracked, slotsSurvived: Math.max(0, 10 - slotsCracked),
@@ -5888,7 +5889,7 @@ class GameController {
       }
     }
     // Sharpshooter: minimum 3 recorded guesses.
-    topBy(stats.filter(stat => stat.totalGuesses >= 3 && stat.accuracy !== null), "accuracy").forEach(stat =>
+    topBy(stats.filter(stat => stat.attemptCount >= 3 && stat.accuracy !== null), "accuracy").forEach(stat =>
       add("sharpshooter", "Sharpshooter", stat, `${Math.round(stat.accuracy * 100)}% • ${stat.hits}/${stat.totalGuesses}`, "Highest accuracy with at least 3 guesses"));
     // Wild Guesser: at least one recorded miss.
     topBy(stats.filter(stat => stat.misses > 0), "misses").forEach(stat =>
