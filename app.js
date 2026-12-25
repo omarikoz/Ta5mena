@@ -1784,11 +1784,8 @@ class GameController {
     if (this.headerRoomCode) this.headerRoomCode.textContent = code;
     if (this.lobbyRoomCode) {
       this.lobbyRoomCode.textContent = code;
-      const copyBadge = document.createElement("span");
-      copyBadge.className = "tap-copy-badge";
-      copyBadge.textContent = "TAP TO COPY";
-      this.lobbyRoomCode.appendChild(copyBadge);
-      this.lobbyRoomCode.title = `Tap to copy room code ${code}`;
+      this.lobbyRoomCode.title = `Copy room code ${code}`;
+      this.lobbyRoomCode.setAttribute("aria-label", `Copy room code ${code}`);
     }
     if (this.headerRoomTag) this.headerRoomTag.title = `Tap to copy room code ${code}`;
     if (this.btnCopyCode) {
@@ -3502,7 +3499,7 @@ class GameController {
     const categoryLabel = this.getCategoryTitle(room.meta.category || "singers", room.meta.customCategory);
     const timerSeconds = Number(room.meta?.turnTimer) || 0;
     if (this.lobbySettingsSummaryValue) {
-      this.lobbySettingsSummaryValue.textContent = `${categoryLabel} · ${timerSeconds ? `${timerSeconds}s TIMER` : "TIMER OFF"}`;
+      this.lobbySettingsSummaryValue.textContent = `${categoryLabel} · ${timerSeconds ? `${timerSeconds}s Timer` : "Timer Off"}`;
     }
 
     this.lobbyPlayerCount.textContent = `${playerCount} / MIN 2`;
