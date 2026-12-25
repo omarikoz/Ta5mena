@@ -1280,7 +1280,8 @@ class GameController {
       e.stopPropagation();
       const message = String(this.customCalloutInput?.value || "").trim().slice(0, 100);
       if (!message) return;
-      this.sendCallout(message, { restoreFocus: false }).then(sent => {
+      const restoreFocus = !window.matchMedia("(max-width: 640px)").matches;
+      this.sendCallout(message, { restoreFocus }).then(sent => {
         if (sent && this.customCalloutInput) {
           this.customCalloutInput.value = "";
           this.updateCustomCalloutCounter();
