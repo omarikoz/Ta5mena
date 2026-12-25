@@ -5032,6 +5032,7 @@ class GameController {
       toPlayerName: targetPlayer.name,
       guessText: guessText,
       submittedAt: db.serverNow(),
+      elapsedMs: this.getTurnElapsedMs(this.roomData.game, db.serverNow()),
       createdAt: Date.now()
     };
 
@@ -5078,7 +5079,7 @@ class GameController {
       if (room.game.pausedAt) return;
 
       const submittedAt = Number(expectedConfirmation?.submittedAt) || db.serverNow();
-      this.recordGuessAttempt(guesser, true, this.getTurnElapsedMs(room.game, submittedAt));
+      this.recordGuessAttempt(guesser, true, Number(expectedConfirmation?.elapsedMs) || this.getTurnElapsedMs(room.game, submittedAt));
       slot.revealed = true;
       slot.guessedBy = guesser.name;
       slot.guessedById = guesserId;
@@ -5320,7 +5321,7 @@ class GameController {
           : [];
         if (!missed.some(item => normalizeText(item) === normG)) missed.push(guessText);
         target.missedGuesses = missed;
-        this.recordGuessAttempt(guesser, false, this.getTurnElapsedMs(room.game, Number(confirmation.submittedAt) || db.serverNow()));
+        this.recordGuessAttempt(guesser, false, Number(confirmation.elapsedMs) || this.getTurnElapsedMs(room.game, Number(confirmation.submittedAt) || db.serverNow()));
         room.game.lastAction = { text: actionText, type: "danger", timestamp: db.serverNow() };
         room.lastActivity = db.serverNow();
         return room;
@@ -6797,7 +6798,7 @@ class GameController {
     const newGuesserPoints = (guesserPlayer.points || 0) + pointsAwarded;
     const newGuesserGuesses = (guesserPlayer.correctGuesses || 0) + 1;
     const submittedAt = Number(this.localPendingVerify?.submittedAt) || Date.now();
-    this.recordGuessAttempt(guesserPlayer, true, this.getTurnElapsedMs(this.localMatch.game, submittedAt));
+    this.recordGuessAttempt(guesserPlayer, true, Number(this.localPendingVerify?.elapsedMs) || Number(this.localPendingVerify?.elapsedMs) || this.getTurnElapsedMs(this.localMatch.game, submittedAt));
 
     if (pointsAwarded >= 8) {
       this.soundEngine.playSniperCorrect();
@@ -6931,7 +6932,11 @@ class GameController {
   }
 
   showLocalVerifyChoiceModal(guessText, targetPlayerId, guesserPlayerId) {
-    this.localPendingVerify = { guessText, targetPlayerId, guesserPlayerId, submittedAt: Date.now() };
+    this.localPendingVerify = {
+      guessText, targetPlayerId, guesserPlayerId,
+      submittedAt: Date.now(),
+      elapsedMs: this.getTurnElapsedMs(this.localMatch.game, Date.now())
+    };
     const targetPlayer = this.localMatch.players[targetPlayerId];
     const guesserPlayer = this.localMatch.players[guesserPlayerId];
     const targetList = this.localMatch.lists[targetPlayerId] || {};
