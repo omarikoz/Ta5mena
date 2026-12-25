@@ -2376,49 +2376,52 @@ header.app-header {
   left: 50%;
   transform: translateX(-50%);
   z-index: 9999;
+  width: min(520px, calc(100vw - 24px));
   max-width: 520px;
-  width: 92%;
-  background: #181818;
-  border-radius: 4px;
-  border: 2px solid #FF4D00; /* Default general/skip/hint */
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.85), 0 0 20px rgba(255, 77, 0, 0.25);
+  min-width: 0;
+  background: rgba(24, 24, 24, 0.94);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border-radius: 10px;
+  border: 1px solid rgba(255, 77, 0, 0.58);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 14px;
-  gap: 12px;
-  overflow: hidden;
+  padding: 9px 11px;
+  gap: 9px;
+  overflow: visible;
   box-sizing: border-box;
-  animation: floatingToastSlideDown 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  transition: opacity 0.3s ease, transform 0.3s ease;
+  animation: floatingToastSlideDown 0.24s cubic-bezier(0.2, 0.75, 0.25, 1) forwards;
+  transition: opacity 0.24s ease, transform 0.24s ease;
 }
 
 .floating-toast-card.toast-hiding {
   opacity: 0;
-  transform: translate(-50%, -15px);
+  transform: translate(-50%, -10px);
   pointer-events: none;
 }
 
 .floating-toast-card.toast-success {
   border-color: #00E676;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.85), 0 0 20px rgba(0, 230, 118, 0.35);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32), 0 0 10px rgba(0, 230, 118, 0.12);
 }
 
 .floating-toast-card.toast-danger {
   border-color: #FF3B30;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.85), 0 0 20px rgba(255, 59, 48, 0.35);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32), 0 0 10px rgba(255, 59, 48, 0.12);
 }
 
 .floating-toast-card.toast-milestone {
   border-color: #FFD700;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.85), 0 0 25px rgba(255, 215, 0, 0.45);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32), 0 0 10px rgba(255, 215, 0, 0.14);
 }
 
 .floating-toast-content {
   display: flex;
   align-items: center;
-  gap: 10px;
-  flex: 1;
+  gap: 8px;
+  flex: 1 1 auto;
   min-width: 0;
 }
 
@@ -2430,11 +2433,13 @@ header.app-header {
 }
 
 .floating-toast-text {
-  font-size: 1.05rem;
-  font-weight: 700;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
   color: #FFFFFF;
-  line-height: 1.35;
-  word-break: break-word;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  word-break: normal;
 }
 
 .floating-toast-close {
@@ -2443,9 +2448,9 @@ header.app-header {
   color: #FFFFFF !important;
   font-size: 16px;
   line-height: 1;
-  width: 28px;
-  height: 28px;
-  border-radius: 4px;
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
   cursor: pointer;
   display: flex !important;
   align-items: center !important;
@@ -2472,7 +2477,7 @@ header.app-header {
   position: absolute;
   bottom: 0;
   left: 0;
-  height: 3px;
+  height: 2px;
   width: 100%;
   background: #FF4D00;
   transform-origin: left;
@@ -3404,11 +3409,11 @@ header.app-header {
   }
 
   .lobby-settings-details[open] .lobby-settings-toggle::after {
-    content: "DONE";
+    content: "Done";
   }
 
   .lobby-settings-details:not([open]) .lobby-settings-toggle::after {
-    content: "EDIT";
+    content: "Click to edit";
   }
 
   .lobby-settings-details[open] .lobby-settings-toggle,
@@ -3418,7 +3423,10 @@ header.app-header {
 
   .lobby-settings-details[open] .lobby-settings-toggle::after,
   .lobby-settings-details:not([open]) .lobby-settings-toggle::after {
-    font-size: 10px;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0;
+    white-space: nowrap;
   }
 
   .lobby-settings-content {
@@ -4015,7 +4023,7 @@ body.callout-sheet-open {
 @media (max-width: 640px) {
   .floating-toast-card {
     top: calc(env(safe-area-inset-top, 0px) + 72px);
-    width: min(92%, 520px);
+    width: min(520px, calc(100vw - 24px));
   }
 
   #selected-board-header {
@@ -4417,5 +4425,19 @@ body {
   #entry-slots-container input {
     min-height: 42px;
     font-size: 16px; /* prevents iOS Safari focus zoom/layout churn */
+  }
+}
+
+
+@media (prefers-reduced-motion: reduce) {
+  .floating-toast-card,
+  .floating-toast-card.toast-hiding {
+    animation: none !important;
+    transition: opacity 0.01ms linear !important;
+  }
+
+  .floating-toast-progress {
+    animation: none !important;
+    transform: scaleX(0);
   }
 }
