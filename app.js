@@ -6309,7 +6309,7 @@ class GameController {
 
     if (!this.currentRoomCode) return false;
     try {
-      await db.transaction(`rooms/${this.currentRoomCode}`, (current) => {
+      const result = await db.transaction(`rooms/${this.currentRoomCode}`, (current) => {
         if (!current || current.meta?.status !== "playing") return;
         const next = { ...current };
         const history = Array.isArray(next.calloutHistory) ? next.calloutHistory : [];
@@ -6320,7 +6320,7 @@ class GameController {
         next.lastCallout = payload;
         return next;
       });
-      return true;
+      return Boolean(result?.committed);
     } catch (e) {
       console.error("Failed to broadcast callout:", e);
       this.showAlert("Could not send callout. Please try again.");
