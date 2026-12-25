@@ -948,6 +948,12 @@ class GameController {
     this.btnSendCustomCallout = document.getElementById("btn-send-custom-callout");
     this.calloutStampContainer = document.getElementById("callout-stamp-container");
     this.calloutCooldownBadge = document.getElementById("callout-cooldown-badge");
+    this.btnGameNotifications = document.getElementById("btn-game-notifications");
+    this.gameNotificationPanel = document.getElementById("game-notification-panel");
+    this.gameNotificationList = document.getElementById("game-notification-list");
+    this.gameNotificationUnread = document.getElementById("game-notification-unread");
+    this.notificationHistoryMatchKey = null;
+    this.notificationHistorySeen = new Set();
 
     // Podium Awards
     this.podiumAwardsCard = document.getElementById("podium-awards-card");
@@ -966,6 +972,13 @@ class GameController {
       if (e.target === this.modalConfirm) this.closeConfirmModal();
     });
     this.btnOpenCallouts?.addEventListener("click", () => this.setCalloutSheetOpen(true));
+    this.btnGameNotifications?.addEventListener("click", () => this.toggleGameNotificationPanel());
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && this.gameNotificationPanel?.classList.contains("open")) {
+        e.preventDefault();
+        this.toggleGameNotificationPanel(false);
+      }
+    });
     this.btnCloseCallouts?.addEventListener("click", () => this.setCalloutSheetOpen(false));
     this.gameCalloutBar?.addEventListener("click", (e) => {
       if (e.target.classList.contains("callout-sheet-scrim")) this.setCalloutSheetOpen(false);
@@ -1264,9 +1277,10 @@ class GameController {
     this.customCalloutInput?.addEventListener("input", () => this.updateCustomCalloutCounter());
     this.customCalloutForm?.addEventListener("submit", (e) => {
       e.preventDefault();
+      e.stopPropagation();
       const message = String(this.customCalloutInput?.value || "").trim().slice(0, 100);
       if (!message) return;
-      this.sendCallout(message).then(sent => {
+      this.sendCallout(message, { restoreFocus: false }).then(sent => {
         if (sent && this.customCalloutInput) {
           this.customCalloutInput.value = "";
           this.updateCustomCalloutCounter();
@@ -1341,6 +1355,8 @@ class GameController {
     }
 
     if (requestedView === "gameOver") {
+      this.clearGameVerificationOverlays();
+      this.toggleGameNotificationPanel(false);
       // Close game-only overlays and stop every timer UI update before layout.
       this.stopTimerTicker();
       this.hideTurnTimerUi();
@@ -2387,6 +2403,12 @@ class GameController {
       this.isHost = Boolean(hostId && this.myPlayerId === hostId);
       this.category = room.meta?.category || "singers";
 
+      const matchStatus = String(room.meta?.status || "").toLowerCase();
+      if (matchStatus === "game_over" || matchStatus === "gameover") {
+        this.clearGameVerificationOverlays();
+        this.toggleGameNotificationPanel(false);
+      }
+
       // Check pause state: if any player has connected === false during match, show pause overlay
       this.checkGamePauseState(room);
 
@@ -2405,7 +2427,8 @@ class GameController {
       this.checkForNewHints(room);
 
       // Check incoming hint request (Online Multiplayer)
-      this.checkIncomingHintRequest(room);
+      if (matchStatus === "playing") this.checkIncomingHintRequest(room);
+      this.renderGameNotificationHistory(room);
 
       this.updateMyListButtonVisibility(room);
       this.routeRoomState(room);
@@ -3482,6 +3505,7 @@ class GameController {
 
   routeRoomState(room) {
     const status = room.meta.status;
+    if (status === "game_over" || status === "gameover") this.clearGameVerificationOverlays();
 
     if (status === "lobby") {
       this.renderLobby(room);
@@ -5206,7 +5230,26 @@ class GameController {
   // LAYER 3 CONFIRMATION MODAL HANDLERS
   // --------------------------------------------------------------------------
 
+  clearGameVerificationOverlays() {
+    this.localPendingVerify = null;
+    this.pendingConfirmCallback = null;
+    [this.modalConfirmation, this.waitingConfirmationBackdrop, this.modalLocalVerifyChoice,
+      this.modalLocalSecretTargetSlots, this.modalIncomingHintRequest, this.modalLocalHintRequest,
+      this.modalHintsHub, this.modalGiveHint, this.modalLocalRevealConfirm, this.modalConfirm]
+      .forEach(modal => { modal?.classList.remove("open"); modal?.classList.add("hidden"); });
+    this.pendingIncomingHintRequest = null;
+    this.pendingLocalHintRequest = null;
+    this.isRespondingToHintRequest = false;
+    this.isLocalHintResponse = false;
+    this.localHintOriginPlayerId = null;
+    this.requestedHintSlot = null;
+  }
+
   handleConfirmationState(room) {
+    if (["game_over", "gameover"].includes(String(room?.meta?.status || "").toLowerCase())) {
+      this.clearGameVerificationOverlays();
+      return;
+    }
     const confirmation = room.game ? room.game.confirmation : null;
 
     if (!confirmation || !confirmation.active) {
@@ -5851,7 +5894,7 @@ class GameController {
       return {
         id: player.id, name: player.name || "Player",
         points: this.getPlayerFinalPoints(player, lists), hits, misses, totalGuesses,
-        accuracy: attempts.length ? hits / attempts.length : null,
+        accuracy: attempts.length ? Math.min(1, Math.max(0, hits / attempts.length)) : null,
         attemptCount: attempts.length,
         timedAttempts: times.length,
         avgMs: times.length ? times.reduce((sum, value) => sum + value, 0) / times.length : null,
@@ -5890,7 +5933,7 @@ class GameController {
     }
     // Sharpshooter: minimum 3 recorded guesses.
     topBy(stats.filter(stat => stat.attemptCount >= 3 && stat.accuracy !== null), "accuracy").forEach(stat =>
-      add("sharpshooter", "Sharpshooter", stat, `${Math.round(stat.accuracy * 100)}% • ${stat.hits}/${stat.totalGuesses}`, "Highest accuracy with at least 3 guesses"));
+      add("sharpshooter", "Sharpshooter", stat, `${Math.round(Math.min(1, Math.max(0, stat.accuracy)) * 100)}% • ${Math.min(stat.hits, stat.attemptCount)}/${stat.attemptCount}`, "Highest accuracy with at least 3 guesses"));
     // Wild Guesser: at least one recorded miss.
     topBy(stats.filter(stat => stat.misses > 0), "misses").forEach(stat =>
       add("wild-guesser", "Wild Guesser", stat, `${stat.misses} misses`, "Most incorrect guesses"));
@@ -6194,7 +6237,7 @@ class GameController {
   // EMOJI-FREE TYPOGRAPHIC TACTICAL STAMPS (ZERO EMOJIS)
   // ==========================================================================
 
-  setCalloutSheetOpen(isOpen) {
+  setCalloutSheetOpen(isOpen, { restoreFocus = true } = {}) {
     if (!this.gameCalloutBar) return;
     if (isOpen) this.calloutReturnFocus = document.activeElement;
     this.gameCalloutBar.classList.toggle("hidden", !isOpen);
@@ -6208,7 +6251,7 @@ class GameController {
       const returnTarget = this.calloutReturnFocus?.isConnected
         ? this.calloutReturnFocus
         : this.btnOpenCallouts;
-      returnTarget?.focus?.({ preventScroll: true });
+      if (restoreFocus) returnTarget?.focus?.({ preventScroll: true });
       this.calloutReturnFocus = null;
     }
   }
@@ -6220,7 +6263,7 @@ class GameController {
     this.customCalloutCounter.textContent = `${value.length}/100`;
   }
 
-  async sendCallout(calloutText) {
+  async sendCallout(calloutText, { restoreFocus = true } = {}) {
     const cleanCallout = String(calloutText || "").trim().slice(0, 100);
     if (!cleanCallout) return false;
     const now = Date.now();
@@ -6233,7 +6276,7 @@ class GameController {
 
     this.lastCalloutTime = now;
     this.updateCalloutCooldownUi();
-    this.setCalloutSheetOpen(false);
+    this.setCalloutSheetOpen(false, { restoreFocus });
 
     let senderName = "Player";
     if (this.isLocalMode) {
@@ -6288,6 +6331,67 @@ class GameController {
       if (this.btnSendCustomCallout) this.btnSendCustomCallout.disabled = false;
       if (this.customCalloutInput) this.customCalloutInput.disabled = false;
     }
+  }
+
+  toggleGameNotificationPanel(forceOpen) {
+    if (!this.gameNotificationPanel) return;
+    const open = typeof forceOpen === "boolean" ? forceOpen : !this.gameNotificationPanel.classList.contains("open");
+    this.gameNotificationPanel.classList.toggle("open", open);
+    this.gameNotificationPanel.classList.toggle("hidden", !open);
+    this.btnGameNotifications?.setAttribute("aria-expanded", String(open));
+    if (open) this.gameNotificationUnread?.classList.add("hidden");
+  }
+
+  renderGameNotificationHistory(room = this.roomData) {
+    if (!this.gameNotificationList || !room || !["playing", "game_over", "gameover"].includes(String(room.meta?.status || "").toLowerCase())) {
+      this.gameNotificationList?.replaceChildren();
+      return;
+    }
+    const matchKey = String(room.meta?.matchId || room.meta?.startedAt || room.meta?.createdAt || this.currentRoomCode || "current-match");
+    if (this.notificationHistoryMatchKey !== matchKey) {
+      this.notificationHistoryMatchKey = matchKey;
+      this.notificationHistorySeen.clear();
+    }
+    const events = [];
+    const add = (key, text, timestamp = 0, type = "event") => { if (text) events.push({key:String(key),text:String(text),timestamp:Number(timestamp)||0,type}); };
+    const action = room.game?.lastAction;
+    if (action?.text) add("action:" + (action.timestamp || action.text), action.text, action.timestamp, action.type || "event");
+    const callout = room.lastCallout;
+    if (callout?.callout) add("callout:" + callout.timestamp, (callout.senderName || "Player") + ': "' + callout.callout + '"', callout.timestamp, "callout");
+    Object.entries(room.lists || {}).forEach(([targetId, slots]) => {
+      const targetName = room.players?.[targetId]?.name || "Player";
+      Object.entries(slots || {}).forEach(([rank, slot]) => {
+        if (slot?.revealed) add("hit:" + targetId + ":" + rank, (slot.guessedBy || "Player") + " guessed #" + rank + " on " + targetName + "'s list (+" + (slot.points || rank) + " pts)", slot.revealedAt || slot.timestamp, "success");
+      });
+    });
+    Object.entries(room.players || {}).forEach(([playerId, player]) => {
+      const name = player?.name || "Player";
+      const missed = Array.isArray(player?.missedGuesses) ? player.missedGuesses : Object.values(player?.missedGuesses || {});
+      missed.forEach((guess, i) => add("miss:" + playerId + ":" + i + ":" + guess, name + "'s list: missed guess \"" + guess + "\"", 0, "danger"));
+      Object.entries(player?.hints || {}).forEach(([rank, hint]) => {
+        if (hint?.text) add("hint:" + playerId + ":" + rank + ":" + (hint.timestamp || hint.text), name + " dropped a hint for #" + rank + ': "' + hint.text + '"', hint.timestamp, "hint");
+      });
+    });
+    events.sort((a,b) => a.timestamp - b.timestamp);
+    const wasOpen = this.gameNotificationPanel?.classList.contains("open");
+    const fresh = events.filter(event => !this.notificationHistorySeen.has(event.key));
+    events.forEach(event => this.notificationHistorySeen.add(event.key));
+    this.gameNotificationList.replaceChildren();
+    if (!events.length) {
+      const empty = document.createElement("p"); empty.className = "game-notification-empty"; empty.textContent = "No match events yet.";
+      this.gameNotificationList.appendChild(empty);
+    } else {
+      events.slice(-100).reverse().forEach(event => {
+        const item = document.createElement("div"); item.className = "game-notification-item notification-" + event.type;
+        const message = document.createElement("span"); message.textContent = event.text; item.appendChild(message);
+        if (event.timestamp) {
+          const time = document.createElement("time"); time.dateTime = new Date(event.timestamp).toISOString();
+          time.textContent = new Date(event.timestamp).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}); item.appendChild(time);
+        }
+        this.gameNotificationList.appendChild(item);
+      });
+    }
+    if (fresh.length && wasOpen !== true) this.gameNotificationUnread?.classList.remove("hidden");
   }
 
   displayCalloutStamp(senderName, phrase) {
