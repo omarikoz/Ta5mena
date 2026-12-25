@@ -558,6 +558,10 @@
             <span class="text-secondary unified-bar-subtitle">TAP A NAME TO VIEW LIST</span>
           </div>
           <div style="display: flex; align-items: center; gap: 6px;">
+            <button id="btn-game-notifications" type="button" class="btn btn-sm btn-game-notifications" aria-controls="game-notification-panel" aria-expanded="false" title="Match notifications" aria-label="Match notifications">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"></path><path d="M10 21h4"></path></svg>
+              <span id="game-notification-unread" class="game-notification-unread hidden"></span>
+            </button>
             <button id="btn-open-callouts" type="button" class="btn btn-sm btn-callouts-trigger"
               aria-controls="game-callout-bar" aria-expanded="false" title="Open tactical callouts">
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"
@@ -570,6 +574,10 @@
             <button id="btn-top-host-skip-turn" type="button" class="btn btn-sm btn-danger-outline hidden">SKIP
               TURN</button>
           </div>
+        </div>
+        <div id="game-notification-panel" class="game-notification-panel hidden" aria-label="Current match notifications">
+          <div class="game-notification-panel-header"><strong>MATCH ACTIVITY</strong><span>THIS MATCH</span></div>
+          <div id="game-notification-list" class="game-notification-list" aria-live="polite"></div>
         </div>
         <div id="turn-order-container" class="turn-order-bar unified-player-bar">
           <!-- Unified player pills rendered dynamically -->
