@@ -2379,6 +2379,11 @@ class GameController {
         return;
       }
 
+      // Ignore an out-of-order playing snapshot after this match has ended.
+      const previousStatus = String(this.roomData?.meta?.status || "").toLowerCase();
+      const incomingStatus = String(room.meta?.status || "").toLowerCase();
+      if ((previousStatus === "game_over" || previousStatus === "gameover") && incomingStatus === "playing") return;
+
       // Check aborted status flag (player left/disconnected)
       if (room.meta && room.meta.status === "aborted") {
         const reason = room.meta.abortedReason || "A player left or disconnected. Room closed.";
@@ -6304,7 +6309,17 @@ class GameController {
 
     if (!this.currentRoomCode) return false;
     try {
-      await db.set(`rooms/${this.currentRoomCode}/lastCallout`, payload);
+      await db.transaction(`rooms/${this.currentRoomCode}`, (current) => {
+        if (!current || current.meta?.status !== "playing") return;
+        const next = { ...current };
+        const history = Array.isArray(next.calloutHistory) ? next.calloutHistory : [];
+        if (!history.some(item => item?.timestamp === payload.timestamp && item?.senderId === payload.senderId)) {
+          history.push(payload);
+        }
+        next.calloutHistory = history.slice(-100);
+        next.lastCallout = payload;
+        return next;
+      });
       return true;
     } catch (e) {
       console.error("Failed to broadcast callout:", e);
@@ -6356,13 +6371,20 @@ class GameController {
     const add = (key, text, timestamp = 0, type = "event") => { if (text) events.push({key:String(key),text:String(text),timestamp:Number(timestamp)||0,type}); };
     const action = room.game?.lastAction;
     if (action?.text) add("action:" + (action.timestamp || action.text), action.text, action.timestamp, action.type || "event");
-    const callout = room.lastCallout;
-    if (callout?.callout) add("callout:" + callout.timestamp, (callout.senderName || "Player") + ': "' + callout.callout + '"', callout.timestamp, "callout");
+    const callouts = Array.isArray(room.calloutHistory) ? room.calloutHistory : (room.lastCallout ? [room.lastCallout] : []);
+    callouts.forEach(callout => {
+      if (callout?.callout) add("callout:" + callout.timestamp, (callout.senderName || "Player") + ': "' + callout.callout + '"', callout.timestamp, "callout");
+    });
     Object.entries(room.lists || {}).forEach(([targetId, slots]) => {
       const targetName = room.players?.[targetId]?.name || "Player";
       Object.entries(slots || {}).forEach(([rank, slot]) => {
         if (slot?.revealed) add("hit:" + targetId + ":" + rank, (slot.guessedBy || "Player") + " guessed #" + rank + " on " + targetName + "'s list (+" + (slot.points || rank) + " pts)", slot.revealedAt || slot.timestamp, "success");
       });
+    });
+    const finishedIds = Array.isArray(room.finishedOrder) ? room.finishedOrder : Object.values(room.finishedOrder || {});
+    finishedIds.forEach((playerId, index) => {
+      const playerName = room.players?.[playerId]?.name || "Player";
+      add("milestone:" + playerId, playerName + "'s list was completed (" + ["1st","2nd","3rd"][index] + (index > 2 ? "th" : "") + " place).", 0, "milestone");
     });
     Object.entries(room.players || {}).forEach(([playerId, player]) => {
       const name = player?.name || "Player";
